@@ -1,93 +1,190 @@
+// src/wagon/atmosphere.ts
 import {
-    Color3, Color4, DefaultRenderingPipeline, DirectionalLight, DynamicTexture,
-    ImageProcessingConfiguration, MeshBuilder, Scene, StandardMaterial
+    Color4, DefaultRenderingPipeline, DirectionalLight, DynamicTexture,
+    ImageProcessingConfiguration, Mesh, MeshBuilder, Scene, StandardMaterial
 } from "@babylonjs/core";
 import { scene, light } from "./base.ts";
 import { ATMOSPHERE } from "./config.ts";
+import { seededRandom } from "./materials.ts";
+
+/*
+    Ambiance nocturne de la gare fermée : ciel étoilé voilé par la ville, lune basse
+    (en haut à gauche au départ), lumière ambiante douce, brouillard exponentiel et
+    post-traitement « caméra de nuit » adouci (on doit lire la gare, pas deviner un écran noir).
+*/
 
 // Configurations
 const {
-    SKY_SIZE, SKY_COLORS, SUN_DISTANCE, SUN_DIR, SUN_COLOR, SUN_INTENSITY, SUN_DISK_SIZE, SUN_DISK_GLOW,
+    SKY_SIZE, SKY_COLORS, STAR_COUNT, SUN_DISTANCE, SUN_DIR, SUN_COLOR, SUN_INTENSITY, SUN_DISK_SIZE, SUN_DISK_GLOW,
     AMBIENT_SKY, AMBIENT_GROUND, AMBIENT_INTENSITY, FOG_COLOR, FOG_DENSITY,
-    EXPOSURE, CONTRAST, BLOOM_THRESHOLD, BLOOM_WEIGHT, BLOOM_KERNEL, BLOOM_SCALE
+    EXPOSURE, CONTRAST, BLOOM_THRESHOLD, BLOOM_WEIGHT, BLOOM_KERNEL, BLOOM_SCALE,
+    VIGNETTE_WEIGHT, GRAIN_INTENSITY, ABERRATION,
 } = ATMOSPHERE;
 
-/* CIEL */
-// Texture : un dégradé vertical dessiné dans un canvas (comme pour les particules)
-const skyTexture = new DynamicTexture("atmosphere.skyTexture", { width: 4, height: 512 }, scene); // Création d'une texture dynamique
-const skyCtx     = skyTexture.getContext(); // Récupération du contexte 2D pour dessiner dans la texture
-const skyGradient = skyCtx.createLinearGradient(0, 0, 0, 512); // Dégradé vertical
+/* ========================================================================== */
+/* CIEL                                                                        */
+/* ========================================================================== */
+// Texture du dôme en projection « latitude / longitude » : x = direction (0 → 360°),
+// y = hauteur (haut de l'image = zénith, milieu = horizon, bas = sous l'horizon).
+// 2048 px de large : une étoile d'un pixel reste fine à l'écran (au lieu d'une tache floue).
+const SKY_W = 2048, SKY_H = 1024;
+const skyTexture  = new DynamicTexture("atmosphere.skyTexture", { width:SKY_W, height:SKY_H }, scene, true);
+const skyCtx      = skyTexture.getContext() as unknown as CanvasRenderingContext2D;
+const skyGradient = skyCtx.createLinearGradient(0, 0, 0, SKY_H);
+skyGradient.addColorStop(0,    SKY_COLORS[0]); // Zénith
+skyGradient.addColorStop(0.2,  SKY_COLORS[1]);
+skyGradient.addColorStop(0.35, SKY_COLORS[2]);
+skyGradient.addColorStop(0.45, SKY_COLORS[3]);
+skyGradient.addColorStop(0.5,  SKY_COLORS[4]); // Horizon (halo orangé-bleu de la ville)
+skyGradient.addColorStop(0.5,  FOG_COLOR.toHexString()); // Sous l'horizon : couleur du brouillard
+skyGradient.addColorStop(1,    FOG_COLOR.toHexString());
+skyCtx.fillStyle = skyGradient;
+skyCtx.fillRect(0, 0, SKY_W, SKY_H);
 
-// Le haut de l'image est le zénith. La moitié basse est le sol, qui reste caché par le décor
-skyGradient.addColorStop(0, SKY_COLORS[0]); // Le ciel est bleu au zénith
-skyGradient.addColorStop(0.15, SKY_COLORS[1]); // Le ciel devient violet vers l'horizon
-skyGradient.addColorStop(0.3, SKY_COLORS[2]);
-skyGradient.addColorStop(0.42, SKY_COLORS[3]);
-skyGradient.addColorStop(0.5, SKY_COLORS[4]);
-skyGradient.addColorStop(0.5, FOG_COLOR.toHexString()); //ajout du brouillard à l'horizon
-skyGradient.addColorStop(1, FOG_COLOR.toHexString()); // Le sol est de la couleur du brouillard
-skyCtx.fillStyle = skyGradient; // Définition du dégradé comme style de remplissage
-skyCtx.fillRect(0, 0, 4, 512); // Remplissage du canvas avec le dégradé
-skyTexture.update(); // Mise à jour de la texture dynamique pour qu'elle soit visible dans la scène
+/* Étoiles : rares et pâles (pollution lumineuse urbaine).
+   Hauteur angulaire e tirée pour une répartition régulière sur la voûte céleste :
+   sin(e) uniforme → e = asin(u). L'exposant 0.7 sur u favorise un peu le zénith.
+   Ligne de l'image : y = (0.5 − e / π) × SKY_H (e = 0 → horizon au milieu, e = π/2 → haut).
+   Près de l'horizon, le halo de la ville les efface (opacité réduite progressivement). */
+const rand = seededRandom(8847);
+const DEG  = Math.PI / 180;
+for (let i = 0; i < STAR_COUNT; i++) {
+    const elevation = Math.asin(Math.pow(rand(), 0.7));
+    if( elevation < 6 * DEG ) continue;                       // Noyées dans le halo urbain
+    const y    = (0.5 - elevation / Math.PI) * SKY_H;
+    const fade = Math.min(1, (elevation - 6 * DEG) / (20 * DEG)); // 0 à 6°, 1 au-delà de 26°
+    skyCtx.globalAlpha = (0.18 + rand() * 0.5) * fade;
+    skyCtx.fillStyle   = rand() < 0.15 ? "#c7d2fe" : "#f1f5f9"; // Quelques étoiles bleutées
+    skyCtx.fillRect(rand() * SKY_W, y, rand() < 0.06 ? 2 : 1, 1);
+}
+skyCtx.globalAlpha = 1;
+// update(false) : on n'inverse PAS l'image. Sur la sphère de Babylon, le pôle haut a v = 0,
+// qui correspond à la première ligne envoyée au GPU : le haut du canvas (zénith) arrive bien en haut.
+// (Avec l'inversion par défaut, le ciel était à l'envers : le dégradé de l'horizon au zénith.)
+skyTexture.update(false);
 
 // Dôme : une grande sphère vue de l'intérieur, qui suit la caméra
-export const skyMaterial = new StandardMaterial("atmosphere.skyMaterial", scene); // Matériau du ciel
-skyMaterial.backFaceCulling   = false; // On voit l'intérieur de la sphère
-skyMaterial.disableLighting   = true;       // Le ciel produit sa propre lumière
-skyMaterial.emissiveTexture   = skyTexture; // La texture du ciel est émissive
-skyMaterial.fogEnabled        = false;      // Le brouillard ne doit pas effacer le ciel
-const sky = MeshBuilder.CreateSphere("atmosphere.sky", { diameter: SKY_SIZE, segments: 16 }, scene); 
+export const skyMaterial = new StandardMaterial("atmosphere.skyMaterial", scene);
+skyMaterial.backFaceCulling = false;      // On voit l'intérieur de la sphère
+skyMaterial.disableLighting = true;       // Le ciel produit sa propre lumière
+skyMaterial.emissiveTexture = skyTexture; // La texture du ciel est émissive
+skyMaterial.fogEnabled      = false;      // Le brouillard ne doit pas effacer le ciel
+const sky = MeshBuilder.CreateSphere("atmosphere.sky", { diameter:SKY_SIZE, segments:24 }, scene);
 sky.material         = skyMaterial;
-sky.infiniteDistance = true;                // Reste centré sur la caméra
+sky.infiniteDistance = true;               // Reste centré sur la caméra (inatteignable)
 sky.isPickable       = false;
 
-/* SOLEIL */
-// Lumière directionnelle : rasante et chaude
-export const sun = new DirectionalLight("atmosphere.sun", SUN_DIR, scene); // Direction des rayons du soleil
-sun.diffuse   = SUN_COLOR; // Couleur du soleil
-sun.specular  = SUN_COLOR; // Couleur des reflets du soleil
-sun.intensity = SUN_INTENSITY; // Intensité lumineuse du soleil
+/* ========================================================================== */
+/* LUNE                                                                        */
+/* ========================================================================== */
+// Lumière directionnelle froide (l'export garde le nom `sun` pour la compatibilité des autres modules)
+export const sun = new DirectionalLight("atmosphere.moon", SUN_DIR, scene);
+sun.diffuse   = SUN_COLOR;
+sun.specular  = SUN_COLOR.scale(0.5);
+sun.intensity = SUN_INTENSITY;
 
-// Disque visible dans le ciel, dans la direction opposée aux rayons
-const sunMaterial = new StandardMaterial("atmosphere.sunMaterial", scene); // Matériau du disque du soleil
-sunMaterial.disableLighting = true; // Le disque produit sa propre lumière
-sunMaterial.emissiveColor   = SUN_DISK_GLOW; // Couleur du disque du soleil
-sunMaterial.fogEnabled      = false; // Le brouillard ne doit pas effacer le disque du soleil
-export const sunDisk = MeshBuilder.CreateSphere("atmosphere.sunDisk", { diameter: SUN_DISK_SIZE }, scene); // Disque du soleil
-sunDisk.material   = sunMaterial;
-sunDisk.position   = SUN_DIR.scale(-SUN_DISTANCE);
-sunDisk.isPickable = false;
+/* Disque lunaire : un panneau carré toujours tourné vers la caméra (billboard), avec une
+   texture dessinée en dégradé radial : disque pâle au bord adouci + halo très léger qui
+   s'efface jusqu'au bord du panneau. Le contour n'est donc jamais net ni « baveux ». */
+const MOON_PX   = 256;          // Résolution de la texture
+const MOON_C    = MOON_PX / 2;  // Centre
+const MOON_DISK = 0.25;         // Rayon du disque / demi-largeur du panneau (disque ≈ 1/4 du panneau)
+const moonTexture = new DynamicTexture("atmosphere.moonTexture", { width:MOON_PX, height:MOON_PX }, scene, true);
+moonTexture.hasAlpha = true;
+const moonCtx = moonTexture.getContext() as unknown as CanvasRenderingContext2D;
+moonCtx.clearRect(0, 0, MOON_PX, MOON_PX); // Fond transparent
+// Dégradé radial du centre (0) au bord du panneau (1) : opacité forte dans le disque, puis halo
+const moonGradient = moonCtx.createRadialGradient(MOON_C, MOON_C, 0, MOON_C, MOON_C, MOON_C);
+moonGradient.addColorStop(0,                "rgba(238, 242, 255, 1)");
+moonGradient.addColorStop(MOON_DISK * 0.86, "rgba(226, 233, 252, 1)");
+moonGradient.addColorStop(MOON_DISK,        "rgba(190, 205, 240, 0.55)"); // Bord du disque (limbe adouci)
+moonGradient.addColorStop(MOON_DISK * 1.25, "rgba(150, 172, 228, 0.16)");
+moonGradient.addColorStop(0.6,              "rgba(120, 145, 215, 0.05)"); // Halo dans la brume
+moonGradient.addColorStop(1,                "rgba(100, 125, 200, 0)");
+moonCtx.fillStyle = moonGradient;
+moonCtx.fillRect(0, 0, MOON_PX, MOON_PX);
+// « Mers » lunaires : quelques taches grises dans le disque, pour qu'il ne soit pas un rond uni
+const moonRand = seededRandom(42);
+moonCtx.fillStyle = "rgba(150, 160, 185, 0.22)";
+for (let i = 0; i < 6; i++) {
+    const angle  = moonRand() * Math.PI * 2;
+    const dist   = moonRand() * MOON_DISK * 0.55 * MOON_C;   // Reste à l'intérieur du disque
+    const radius = (0.05 + moonRand() * 0.07) * MOON_C;
+    moonCtx.beginPath();
+    moonCtx.arc(MOON_C + Math.cos(angle) * dist, MOON_C + Math.sin(angle) * dist, radius, 0, Math.PI * 2);
+    moonCtx.fill();
+}
+moonTexture.update(false);
 
-/* LUMIÈRE AMBIANTE */
-// La lumière du ciel (bleu-violet) vient du haut, celle du sol renvoie l'orange
-light.diffuse     = AMBIENT_SKY; // Couleur de la lumière ambiante du ciel
-light.groundColor = AMBIENT_GROUND; // Couleur de la lumière ambiante du sol
-light.specular    = Color3.Black(); // light.specular veut dire que les reflets des objets sont noirs, donc pas de reflets
-light.intensity   = AMBIENT_INTENSITY; // Intensité de la lumière ambiante
+const moonMaterial = new StandardMaterial("atmosphere.moonMaterial", scene);
+moonMaterial.disableLighting = true;        // Aucun calcul d'éclairage : la lune brille seule
+moonMaterial.emissiveTexture = moonTexture; // Couleur = texture…
+moonMaterial.opacityTexture  = moonTexture; // …et transparence = canal alpha de la même texture
+moonMaterial.fogEnabled      = false;       // Visible à travers le brouillard (elle est « au ciel »)
+// Niveau d'émission : le cœur dépasse à peine le seuil du bloom → halo fin, pas de tache qui bave
+moonTexture.level = SUN_DISK_GLOW;
 
-/* BROUILLARD */
-// Estompe le lointain vers la couleur de l'horizon : donne de la profondeur
-scene.fogMode    = Scene.FOGMODE_EXP2; // Type de brouillard : exponentiel au carré
-scene.fogColor   = FOG_COLOR; // Couleur du brouillard (proche de la couleur de l'horizon)
-scene.fogDensity = FOG_DENSITY; // Densité du brouillard : plus c'est grand, plus le brouillard est épais
-scene.clearColor = new Color4(FOG_COLOR.r, FOG_COLOR.g, FOG_COLOR.b, 1); // Couleur de fond de la scène : le brouillard est visible même sans objets
+// Le panneau est placé à l'opposé de la direction des rayons (−SUN_DIR × distance),
+// c'est-à-dire là d'où vient la lumière : en haut à gauche de l'image au départ.
+export const sunDisk = MeshBuilder.CreatePlane("atmosphere.moonDisk", { size:SUN_DISK_SIZE }, scene);
+sunDisk.material         = moonMaterial;
+sunDisk.position         = SUN_DIR.scale(-SUN_DISTANCE);
+sunDisk.billboardMode    = Mesh.BILLBOARDMODE_ALL; // Toujours face à la caméra
+sunDisk.infiniteDistance = true;                    // Toujours « à l'infini », comme le ciel
+sunDisk.isPickable       = false;
 
-/* POST-PROCESSING */
+/* ========================================================================== */
+/* LUMIÈRE AMBIANTE                                                            */
+/* ========================================================================== */
+// Bleu froid venant du ciel, bleu-gris sombre venant du sol : toute la géométrie reste lisible
+// dans l'ombre (murs, quai, sol), sans casser l'ambiance nocturne.
+light.diffuse     = AMBIENT_SKY;
+light.groundColor = AMBIENT_GROUND;
+light.specular    = AMBIENT_GROUND;   // Quasiment pas de reflets dus à l'ambiance
+light.intensity   = AMBIENT_INTENSITY;
 
-// Ce qui donne le rendu "cinéma" d'Unreal : tone mapping ACES, bloom et anti-crénelage
-const pipeline = new DefaultRenderingPipeline("atmosphere.pipeline", true, scene, scene.cameras); // On crée une constante pipeline de rendu par défaut, qui gère le post-processing
-pipeline.fxaaEnabled = true; // Anti-crénelage : lissage des contours des objets
+/* ========================================================================== */
+/* BROUILLARD                                                                  */
+/* ========================================================================== */
+// Mode EXP2 : visibilité = e^(−(densité × distance)²). Le proche reste net, la halle reste
+// lisible depuis le quai, et seul le lointain se fond dans une brume bleu nuit (pas noire).
+scene.fogMode    = Scene.FOGMODE_EXP2;
+scene.fogColor   = FOG_COLOR;
+scene.fogDensity = FOG_DENSITY;
+scene.clearColor = new Color4(FOG_COLOR.r, FOG_COLOR.g, FOG_COLOR.b, 1); // Fond = brouillard
 
-// Tone mapping : ramène les valeurs lumineuses (> 1) dans l'écran avec la courbe d'Unreal
-pipeline.imageProcessingEnabled = true; // Activation du traitement d'image
-pipeline.imageProcessing.toneMappingEnabled = true; // Activation du tone mapping
-pipeline.imageProcessing.toneMappingType    = ImageProcessingConfiguration.TONEMAPPING_ACES; // Type de tone mapping : ACES
-pipeline.imageProcessing.exposure           = EXPOSURE; // Exposition : plus c'est grand, plus l'image est lumineuse
-pipeline.imageProcessing.contrast           = CONTRAST; // Contraste : plus c'est grand, plus les couleurs sont saturées
+/* ========================================================================== */
+/* POST-TRAITEMENT                                                             */
+/* ========================================================================== */
+// Pipeline HDR (true) appliqué à la caméra FPS créée dans player.ts
+const pipeline = new DefaultRenderingPipeline("atmosphere.pipeline", true, scene, scene.cameras);
+pipeline.fxaaEnabled = true; // Anti-crénelage : lissage des contours
 
-// Bloom : halo autour des zones très lumineuses (soleil, étincelles)
-pipeline.bloomEnabled   = true; // Activation du bloom
-pipeline.bloomThreshold = BLOOM_THRESHOLD; // Seuil de luminosité : plus c'est petit, plus le halo est visible
-pipeline.bloomWeight    = BLOOM_WEIGHT; // Poids du bloom : plus c'est grand, plus le halo est lumineux
-pipeline.bloomKernel    = BLOOM_KERNEL; // Taille du halo : plus c'est grand, plus le halo est flou
-pipeline.bloomScale     = BLOOM_SCALE; // Échelle du halo : plus c'est petit, plus le halo est net
+// Tone mapping ACES : ramène les valeurs lumineuses (> 1) dans l'écran avec une courbe « cinéma »
+pipeline.imageProcessingEnabled = true;
+pipeline.imageProcessing.toneMappingEnabled = true;
+pipeline.imageProcessing.toneMappingType    = ImageProcessingConfiguration.TONEMAPPING_ACES;
+pipeline.imageProcessing.exposure           = EXPOSURE;
+pipeline.imageProcessing.contrast           = CONTRAST;
+// Vignettage léger : assombrit un peu les bords de l'image, concentre le regard au centre
+pipeline.imageProcessing.vignetteEnabled    = true;
+pipeline.imageProcessing.vignetteWeight     = VIGNETTE_WEIGHT;
+pipeline.imageProcessing.vignetteColor      = new Color4(0, 0, 0, 0);
+pipeline.imageProcessing.vignetteBlendMode  = ImageProcessingConfiguration.VIGNETTEMODE_MULTIPLY;
+
+// Bloom : halo autour des zones très lumineuses (néons, écrans, balise, lune).
+// Seuil élevé + poids faible : seules les vraies sources lumineuses débordent, finement.
+pipeline.bloomEnabled   = true;
+pipeline.bloomThreshold = BLOOM_THRESHOLD;
+pipeline.bloomWeight    = BLOOM_WEIGHT;
+pipeline.bloomKernel    = BLOOM_KERNEL;
+pipeline.bloomScale     = BLOOM_SCALE;
+
+// Grain animé : texture de pellicule / caméra de surveillance, renforce le côté urbex
+pipeline.grainEnabled         = true;
+pipeline.grain.intensity      = GRAIN_INTENSITY;
+pipeline.grain.animated       = true;
+// Légère aberration chromatique sur les bords (optique bon marché)
+pipeline.chromaticAberrationEnabled            = true;
+pipeline.chromaticAberration.aberrationAmount  = ABERRATION;
+pipeline.chromaticAberration.radialIntensity   = 0.8;

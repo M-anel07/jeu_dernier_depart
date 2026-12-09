@@ -1,129 +1,114 @@
-//src/wagon/levier.ts
-// Modélisation du levier de commande du wagon
-
-//Mots clés : GRIP = Poignet, HANDLE = Manche, BASE = Socle, PIVOT = Pivot, LED = Led, ZONE = Zone de collision
-
-import { ActionManager, ExecuteCodeAction, Color3, MeshBuilder, StandardMaterial, TransformNode, Vector3 } from "@babylonjs/core";
-import { scene } from "./base.ts";
+import {
+    MeshBuilder,
+    StandardMaterial,
+    TransformNode,
+    Vector3,
+Animation,
+    AnimationEvent,
+    Color3,
+} from "@babylonjs/core";
 import { LEVER } from "./config.ts";
-import { openDoor, closeDoor, hooksDoorHalfway } from "./door.ts"; // [Ajout IA] hooksDoorHalfway : signal "porte à mi-chemin"
-import { hooksRenderLoop } from "./controls/refresh.ts";
-import { playerBody } from "./player.ts";
-import { highlightLayer } from "./base.ts";
+import { scene } from "./base.ts";
+import { closeDoor, openDoor } from "./door.ts";
 
+// Configurations
+const {
+    INITIAL_POS,
+    BASE_RADIUS, BASE_WIDTH,
+    HANDLE_RADIUS, HANDLE_LENGTH,
+    GRIP_LENGTH, GRIP_RADIUS,
+    LED_RADIUS, LED_LIGHT_ON, LED_LIGHT_OFF,
+    ZONE_RADIUS, ZONE_SEGMENTS
+} = LEVER;
+const LEVER_FRAMERATE   = 12;
+const LEVER_DEACTIVATED = -Math.PI / 6;
+const LEVER_ACTIVATED   = Math.PI / 6;
+let activated = false;
 
-//Paramètres du levier (élément que on donnera une valeurs ensuite, on les défini d'abord ici comme existant)
-const { INITIAL_POS, BASE_RADIUS, BASE_WIDTH, HANDLE_RADIUS, HANDLE_LENGTH, GRIP_RADIUS, GRIP_LENGTH, LED_RADIUS, LED_LIGHT_ON, LED_LIGHT_OFF, ZONE_RADIUS, ZONE_SEGMENTS } = LEVER;
+// MATÉRIAUX
+// LED allumée
+const M_Led_On = new StandardMaterial('M_Lever_Led_On', scene);
+M_Led_On.diffuseColor = LED_LIGHT_ON;
+// LED éteinte
+const M_Led_Off = new StandardMaterial('M_Lever_Led_Off', scene);
+M_Led_Off.diffuseColor = LED_LIGHT_OFF;
 
-// Un noeud de transformation c'est à dire un objet qui ne s'affiche pas mais qui permet de regrouper d'autres objets et on lui donne une position de départ
-export const leverRoot = new TransformNode("lever.root", scene);
+// Groupe
+export const leverRoot = new TransformNode('lever.root', scene);
 leverRoot.position = INITIAL_POS;
 
-//Création du socle du levier avec un cylindre 
-const leverBase = MeshBuilder.CreateCylinder("lever.base", { diameter: BASE_RADIUS * 2, height: BASE_WIDTH }, scene);
-leverBase.parent = leverRoot; // lien entre levier et socle 
-leverBase.position.y = BASE_WIDTH / 2; // on le positionne sur le sol
-leverBase.rotation.x = Math.PI / 2;  // on le fait tourner pour qu'il soit horizontal
+// VISUEL
+// Base
+const leverBase    = MeshBuilder.CreateCylinder('lever.base', {diameter:BASE_RADIUS*2, height:BASE_WIDTH}, scene);
+leverBase.rotation = new Vector3(Math.PI/2, 0, 0);
+leverBase.parent   = leverRoot;
+// Partie animée
+const leverAnimated = new TransformNode('lever.animated', scene);
+leverAnimated.parent = leverRoot;
+// Manche
+const leverHandle      = MeshBuilder.CreateCylinder('lever.handle', {diameter:HANDLE_RADIUS, height:HANDLE_LENGTH}, scene);
+leverHandle.position.y = BASE_RADIUS / 2 + HANDLE_LENGTH / 2;
+leverHandle.parent     = leverAnimated;
+// Poignet
+const leverGrip      = MeshBuilder.CreateCylinder('lever.grip', {diameter:GRIP_RADIUS, height:GRIP_LENGTH}, scene);
+leverGrip.position.y = BASE_RADIUS / 2 + HANDLE_LENGTH - GRIP_LENGTH / 2 ;
+leverGrip.parent     = leverAnimated;
+// LED
+const leverLed      = MeshBuilder.CreateSphere('lever.led', {diameter:LED_RADIUS*2});
+leverLed.position.y = BASE_RADIUS / 2 + HANDLE_LENGTH ;
+leverLed.parent     = leverAnimated;
 
-//Pivot pour faire droite gauche au levier
-export const leverPivot = new TransformNode("lever.pivot", scene); // on crée un pivot pour le levier
-leverPivot.parent = leverRoot;
-
-//Manche du levier
-const leverHandle = MeshBuilder.CreateCylinder("lever.handle", { diameter: HANDLE_RADIUS * 2, height: HANDLE_LENGTH }, scene);
-leverHandle.parent = leverPivot;
-leverHandle.position.y = HANDLE_LENGTH / 2; // on le positionne sur le pivot
-
-//Poignet du levier
-const leverGrip = MeshBuilder.CreateCylinder("lever.grip", { diameter: GRIP_RADIUS * 2, height: GRIP_LENGTH }, scene);
-leverGrip.parent = leverPivot;
-leverGrip.position.y = HANDLE_LENGTH + GRIP_LENGTH / 2; // on le positionne sur le manche
-leverGrip.parent = leverPivot; // on le lie au pivot pour qu'il tourne avec lui
-
-//LED du levier
-const leverLed = MeshBuilder.CreateSphere("lever.led", { diameter: LED_RADIUS * 2 }, scene);
-leverLed.parent = leverPivot;
-leverLed.position.y = HANDLE_LENGTH + GRIP_LENGTH + LED_RADIUS;
-
-
-// Led avec materieux  
-const ledMaterial = new StandardMaterial("lever.ledMaterial", scene);
-ledMaterial.emissiveColor   = LED_LIGHT_OFF;   // rouge : porte fermée
-ledMaterial.disableLighting = true; // pour empecher les reflets de la lumière sur la led
-leverLed.material = ledMaterial; // on applique le materieux à la led
-
-
-//Zone de collision du levier
-
-export const leverZone = MeshBuilder.CreateCylinder("lever.zone", { diameter: ZONE_RADIUS * 2, height: 4 }, scene);
-leverZone.position.y = 1;
-leverZone.isVisible = true;    // pour la voir pendant les tests (remettez false après)
-leverZone.visibility = 0.15;   // 0 = invisible, 1 = opaque
+// INTERACTIONS
+// Zone de collision
+const zonePoints: Vector3[] = [];
+for (let i = 0; i <= ZONE_SEGMENTS; i++) {
+    const angle = (i / ZONE_SEGMENTS) * Math.PI * 2;
+    zonePoints.push(new Vector3(Math.cos(angle) * ZONE_RADIUS, 0.02, Math.sin(angle) * ZONE_RADIUS));
+}
+const leverZone = MeshBuilder.CreateDashedLines("lever.zone", { points: zonePoints, dashNb: 40 }, scene);
+leverZone.color      = new Color3(1, 1, 0);
+leverZone.parent     = leverRoot;
 leverZone.isPickable = false;
-leverZone.parent = leverRoot;
 
+// État par défaut
+leverAnimated.rotation.z = LEVER_DEACTIVATED
+leverLed.material        = M_Led_Off;
 
-//Déplacement du levier
-let leverOn = false; // état du levier (activé ou désactivé)
-
-
-// [Ajout IA] Changement de couleur de la LED à mi-chemin de l'animation de la porte.
-// On s'abonne au signal "mi-chemin" envoyé par door.ts (hooksDoorHalfway) :
-// verte si la porte s'ouvre, rouge si elle se ferme.
-// Le test sur leverOn indique dans quel sens la porte est en train de bouger.
-hooksDoorHalfway.set("lever.led", () => {
-    ledMaterial.emissiveColor = leverOn ? LED_LIGHT_ON : LED_LIGHT_OFF;
+// ANIMATIONS
+// Animations
+function createAnimation(name:string, onHalf:() => void):Animation {
+    const animation = new Animation(name, "rotation.z", LEVER_FRAMERATE, Animation.ANIMATIONTYPE_FLOAT, Animation.ANIMATIONLOOPMODE_CONSTANT);
+    animation.addEvent(new AnimationEvent(LEVER_FRAMERATE/2, onHalf, true));
+    return animation;
+}
+function playAnimation(animation:Animation, targetRotation:number):void {
+    scene.stopAnimation(leverAnimated);
+    animation.setKeys([
+        { frame:0,               value:leverAnimated.rotation.z },
+        { frame:LEVER_FRAMERATE, value:targetRotation           }
+    ]);
+    console.log(leverAnimated, [animation], 0, LEVER_FRAMERATE, false);
+    scene.beginDirectAnimation(leverAnimated, [animation], 0, LEVER_FRAMERATE, false);
+}
+const LEVER_ACTIVATE_ANIMATION   = createAnimation("lever.on", () => {
+    leverLed.material = M_Led_On;
+    openDoor();
 });
-const LEVER_ANGLE = Math.PI / 4; // angle de rotation du levier
-leverPivot.rotation.z = LEVER_ANGLE; // position de départ à gauche
-
-
-
-// Pièces du levier sur lesquelles on peut cliquer
-const leverParts = [leverBase, leverHandle, leverGrip];
-
-//joueur dans la zone ou pas 
-let playerInZone = false; // état du joueur (dans la zone ou pas)
-
-leverParts.forEach(mesh => {
-    // Si la mesh n'a pas d'Action , on lui en rajoute.
-    if (!mesh.actionManager) {
-        mesh.actionManager = new ActionManager(scene);
-    }
-    // Action : clique
-    mesh.actionManager.registerAction(new ExecuteCodeAction(ActionManager.OnPickTrigger, () => {
-        if (!playerInZone) return; // hors zone : le levier ne réagit pas
-        // On inverse l'état du levier
-        leverOn = !leverOn;
-
-        if (leverOn) {
-            // Levier à droite : la porte s'ouvre
-            leverPivot.rotation.z = -LEVER_ANGLE;
-            openDoor();
-        }
-        else {
-            // Levier à gauche : la porte se ferme
-            leverPivot.rotation.z = LEVER_ANGLE;
-            closeDoor();
-        }
-    }));
+const LEVER_DEACTIVATE_ANIMATION = createAnimation("lever.off", () => {
+    leverLed.material = M_Led_Off;
+    closeDoor();
 });
 
-hooksRenderLoop.set("lever.zone", () => {
-    // On vérifie si le joueur est dans la zone de collision du levier
-    if (playerBody.intersectsMesh(leverZone, true)) {
-        playerInZone = true;
-        highlightLayer.addMesh(leverParts[0], Color3.Yellow()); // on met en surbrillance le socle du levier
-        highlightLayer.addMesh(leverParts[1], Color3.Yellow());
-        highlightLayer.addMesh(leverParts[2], Color3.Yellow());
-    }
-    else {
-        playerInZone = false;
-        highlightLayer.removeMesh(leverParts[0]);
-        highlightLayer.removeMesh(leverParts[1]);
-        highlightLayer.removeMesh(leverParts[2]);
-    }
-});
+// ACTIONS
+export function toggleLever():void {
+    if( !activated ) activateLever();
+    else deactivateLever();
 
-
-
+    activated = !activated;
+}
+function activateLever():void {
+    playAnimation(LEVER_ACTIVATE_ANIMATION, LEVER_ACTIVATED);
+}
+export function deactivateLever():void {
+    playAnimation(LEVER_DEACTIVATE_ANIMATION, LEVER_DEACTIVATED);
+}

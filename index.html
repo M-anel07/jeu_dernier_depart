@@ -1,15 +1,36 @@
 <!doctype html>
-<html lang="en">
+<html lang="fr">
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Vite + TS</title>
-
+    <title>Dernier départ</title>
+    <!-- Pas d'icône : évite une requête favicon.ico en erreur 404 dans le build autonome -->
+    <link rel="icon" href="data:," />
     <link rel="stylesheet" href="/src/style.css" />
   </head>
   <body>
+    <!-- Zone de rendu Babylon.js -->
     <canvas id="renderCanvas"></canvas>
+
+    <!-- Réticule central (sert de repère pour viser les objets) -->
+    <div id="crosshair" aria-hidden="true"></div>
+
+    <!-- Écran d'accueil : affiché tant que la souris n'est pas capturée -->
+    <div id="intro">
+      <div class="intro-card">
+        <p class="intro-kicker">Train 8847 · Voiture 6 · Place 42</p>
+        <h1>Dernier départ</h1>
+        <p class="intro-date">Vendredi 13 mars 2026 — 23:47</p>
+        <ul class="intro-controls">
+          <li><kbd>Z</kbd><kbd>Q</kbd><kbd>S</kbd><kbd>D</kbd> ou flèches : se déplacer</li>
+          <li><kbd>Maj</kbd> : marcher plus vite</li>
+          <li>Souris : regarder</li>
+          <li><kbd>Échap</kbd> : pause</li>
+        </ul>
+        <p class="intro-start">Cliquez pour entrer dans la gare</p>
+      </div>
+    </div>
+
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

@@ -1,3 +1,4 @@
+// src/wagon/chest.ts
 import {ImportMeshAsync} from "@babylonjs/core";
 import "@babylonjs/loaders/glTF";
 import {scene} from "./base.ts";
@@ -7,8 +8,10 @@ import {CHEST} from "./config.ts";
 const { INITIAL_POS, INITIAL_ROTATION, INITIAL_SCALE, OPEN_ANIMATION_START, OPEN_ANIMATION_STOP } = CHEST;
 
 /* IMPORT */
-const chest = await ImportMeshAsync("/chest.glb", scene);
-console.log(chest)
+// Chemin RELATIF (./) : public/chest.glb est copié à la racine de build/, il est donc
+// trouvé aussi bien en développement que dans le build autonome.
+// « await » au niveau du module : les modules qui importent chest.ts attendent la fin du chargement.
+const chest = await ImportMeshAsync("./chest.glb", scene);
 
 /* AFFICHAGE */
 // Lecture du root

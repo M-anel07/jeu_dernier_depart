@@ -1,3 +1,4 @@
+// src/wagon/game/wagon_player_collision.ts
 import { wagonHitbox, wagonRoot } from "../wagon.ts";
 import { playerBody, playerOnBoard, playerReady, playerRoot, setOnBoard } from "../player.ts";
 import { hooksRenderLoop } from "../controls/refresh.ts";
@@ -17,8 +18,6 @@ if( wagonRoot && playerRoot ) { //On vérifie si wagon et player existent
             setOnBoard(); // On met à jour l'état du joueur pour indiquer qu'il est à bord du wagon
             console.log('player on board'); // On affiche un message dans la console pour indiquer que le joueur est à bord du wagon
         }
-        else {
-            console.log('player not on board'); // On affiche un message dans la console pour indiquer que le joueur n'est pas à bord du wagon
-        }
+        // (Plus de message « not on board » ici : il était affiché à chaque image et ralentissait le jeu)
     });
 }
