@@ -1,0 +1,22 @@
+{
+  "name": "utln-s5-dispositif-interactif",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc && vite build",
+    "preview": "vite preview",
+    "server": "node server/server.js"
+  },
+  "devDependencies": {
+    "@types/babylonjs": "^2.3.31",
+    "typescript": "~6.0.3",
+    "vite": "^8.3.4"
+  },
+  "dependencies": {
+    "@babylonjs/core": "^9.32.0",
+    "@babylonjs/havok": "^1.3.14",
+    "@babylonjs/inspector": "^9.32.0"
+  }
+}
