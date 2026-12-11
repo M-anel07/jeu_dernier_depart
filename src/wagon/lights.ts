@@ -5,23 +5,28 @@ import { LIGHTS, PALETTE, STATION } from "./config.ts";
 import { MATERIALS } from "./materials.ts";
 import { hooksRenderLoop } from "./controls/refresh.ts";
 import { wagonRoot } from "./wagon.ts";
+import { mood } from "./night.ts";
+import { door } from "./door.ts";
 import { addToZones, restrictLightToZones } from "./zones.ts";
+import { wavering } from "./wavering.ts";
 
 /*
     Sources de lumière de la gare (en plus de la lune et de l'ambiance réglées dans atmosphere.ts) :
-      (1) Néons de quai        — PointLight blanches froides ; l'un d'eux grésille aléatoirement
-      (2) Phares avant du train — SpotLight avec carte d'ombres (ShadowGenerator)
-      (3) Balise rouge d'urgence — PointLight à pulsation sinusoïdale
-      (4) Spot d'atelier       — SpotLight chaude dans le dépôt technique
-      (5) Veilleuse ambrée     — PointLight de la salle des consignes (arrivée)
+      (1) Néons de quai        - PointLight blanches froides ; l'un d'eux grésille aléatoirement
+      (2) Phares avant du train - SpotLight avec carte d'ombres (ShadowGenerator)
+      (3) Balise rouge d'urgence - PointLight à pulsation sinusoïdale
+      (4) Spot d'atelier       - SpotLight chaude dans le dépôt technique
+      (5) Veilleuse ambrée     - PointLight de la salle des consignes (arrivée)
       + un éclairage général doux sous la voûte de la halle.
+    L'installation est à l'abandon : un néon est affaibli, et la halle, l'atelier et la salle des
+    consignes vacillent de temps en temps (jamais si le système demande de réduire les animations).
 
     Chaque lumière locale est limitée à sa zone avec restrictLightToZones (voir zones.ts) :
     une surface ne calcule jamais plus de 8 lumières, ce que toutes les cartes graphiques acceptent.
     Les supports des lampes (mâts, abat-jour…) sont rangés dans la zone qu'ils occupent.
 */
 
-const { NEON, HALL, HEADLIGHTS, BEACON, WORKSHOP, ARRIVAL } = LIGHTS;
+const { NEON, HALL, HEADLIGHTS, BEACON, WORKSHOP, ARRIVAL, WAGON:CABIN } = LIGHTS;
 const H      = STATION.PLATFORM.HEIGHT; // Niveau du quai
 const MAST_X = STATION.PLATFORM.MAST_X; // Alignement des mâts (près du mur du fond)
 
@@ -49,6 +54,9 @@ tubeModel.isPickable = false;
 // Le tube, émissif, n'a pas besoin d'éclairage.
 for (const model of [mastModel, armModel, housingModel]) addToZones(model, ["quai"]);
 
+// Le néon affaibli a lui aussi son matériau : son tube brille nettement moins que les autres
+const tiredMaterial = MATERIALS.neonTube.clone("mat.neonTube.tired") as StandardMaterial;
+
 // Le néon défectueux a son PROPRE matériau (une instance partage forcément celui de son modèle)
 const faultyMaterial = MATERIALS.neonTube.clone("mat.neonTube.faulty") as StandardMaterial;
 const NEON_EMISSIVE  = PALETTE.NEON.scale(NEON.EMISSIVE_BOOST);
@@ -67,11 +75,11 @@ NEON.Z_LIST.forEach((z, i) => {
     housing.position.set(NEON.X, NEON.Y + 0.04, z);
     // Tube lumineux : instance normale, ou clone indépendant pour le néon défectueux
     let tube:Mesh | InstancedMesh;
-    if( i === NEON.FAULTY_INDEX ) {
+    if( i === NEON.FAULTY_INDEX || i === NEON.TIRED_INDEX ) {
         const clone = tubeModel.clone(`neon.tube.${i}`);
         clone.isVisible = true;
-        clone.material  = faultyMaterial;
-        faultyTube = clone;
+        clone.material  = i === NEON.FAULTY_INDEX ? faultyMaterial : tiredMaterial;
+        if( i === NEON.FAULTY_INDEX ) faultyTube = clone;
         tube = clone;
     } else {
         tube = tubeModel.createInstance(`neon.tube.${i}`);
@@ -119,8 +127,8 @@ hooksRenderLoop.set("lights.neonFlicker", (dt:number) => {
     } else {
         flickLevel = 0.97 + Math.random() * 0.06;
     }
-    faultyLight.intensity = NEON.INTENSITY * flickLevel;
-    faultyMaterial.emissiveColor.copyFrom(NEON_EMISSIVE).scaleInPlace(flickLevel);
+    faultyLight.intensity = NEON.INTENSITY * flickLevel * mood.power;
+    faultyMaterial.emissiveColor.copyFrom(NEON_EMISSIVE).scaleInPlace(flickLevel * mood.power);
 });
 
 /* ========================================================================== */
@@ -158,7 +166,7 @@ headlight.range     = HEADLIGHTS.RANGE;
 for (const side of [-1, 1]) {
     const lens = MeshBuilder.CreateDisc(`train.headlight.lens.${side}`, { radius:0.07, tessellation:16 }, scene);
     lens.parent   = wagonRoot;
-    lens.position = HEADLIGHTS.OFFSET.add(new Vector3(side * 0.3, 0, 0.01));
+    lens.position = HEADLIGHTS.OFFSET.add(new Vector3(side * 1.1, 0, 0));
     lens.rotation.y = Math.PI;  // Le disque regarde vers l'avant (+Z)
     lens.material = MATERIALS.neonTube;
 }
@@ -199,8 +207,8 @@ hooksRenderLoop.set("lights.beaconPulse", (dt:number) => {
     beaconTime += dt;
     const s     = Math.sin(Math.PI * BEACON.PULSE_HZ * beaconTime);
     const pulse = 0.08 + 0.92 * s * s;
-    beaconLight.intensity = BEACON.INTENSITY * pulse;
-    beaconMaterial.emissiveColor.copyFrom(BEACON.COLOR).scaleInPlace(0.4 + 2.2 * pulse);
+    beaconLight.intensity = BEACON.INTENSITY * pulse * mood.power;
+    beaconMaterial.emissiveColor.copyFrom(BEACON.COLOR).scaleInPlace((0.4 + 2.2 * pulse) * mood.power);
 });
 
 /* ========================================================================== */
@@ -240,3 +248,41 @@ arrivalLight.specular  = ARRIVAL.COLOR.scale(0.3);
 arrivalLight.intensity = ARRIVAL.INTENSITY;
 arrivalLight.range     = ARRIVAL.RANGE;
 restrictLightToZones(arrivalLight, ["arrival"]);
+
+/* ========================================================================== */
+/* PLAFONNIER DU WAGON                                                         */
+/* ========================================================================== */
+// Enfant du wagon : il éclaire l'habitacle et le personnage tout au long du trajet
+export const cabinLight = new PointLight("train.cabinLight", CABIN.POSITION.clone(), scene);
+cabinLight.parent   = wagonRoot;
+cabinLight.diffuse  = CABIN.COLOR;
+cabinLight.specular = CABIN.COLOR.scale(0.3);
+cabinLight.range    = CABIN.RANGE;
+restrictLightToZones(cabinLight, ["wagon"]);
+// Les phares projettent l'ombre de la grille de sécurité
+headlightShadows.addShadowCaster(door);
+
+/* ========================================================================== */
+/* BASCULE JOUR → NUIT ET COUPURES DE COURANT                                  */
+/* ========================================================================== */
+// Matériaux émissifs partagés : on mémorise leur couleur d'origine pour la faire varier
+const glowing = [MATERIALS.neonTube, MATERIALS.amberLamp, MATERIALS.exitGreen]
+    .map(material => ({ material, base:material.emissiveColor.clone() }));
+
+// Un vacillement indépendant par installation fatiguée
+const tiredNeon = wavering(1.5, 4), hallPower = wavering(5, 11, 0.65) /* creux léger : la halle reste lisible */, workshopPower = wavering(3, 8), arrivalPower = wavering(2, 6);
+
+hooksRenderLoop.set("lights.mood", (dt:number) => {
+    const { power } = mood;
+    const tired = NEON.TIRED_LEVEL * tiredNeon(dt);
+    neonLights.forEach((light, i) => {
+        if( i !== NEON.FAULTY_INDEX ) light.intensity = NEON.INTENSITY * power * (i === NEON.TIRED_INDEX ? tired : 1);
+    });
+    tiredMaterial.emissiveColor.copyFrom(NEON_EMISSIVE).scaleInPlace(tired * power);
+    hallLight.intensity     = HALL.INTENSITY * power * hallPower(dt);
+    headlight.intensity     = HEADLIGHTS.INTENSITY * power;
+    workshopLight.intensity = WORKSHOP.INTENSITY * power * workshopPower(dt);
+    arrivalLight.intensity  = ARRIVAL.INTENSITY * power * arrivalPower(dt);
+    cabinLight.intensity    = CABIN.INTENSITY * power;
+    for (const { material, base } of glowing) base.scaleToRef(power, material.emissiveColor);
+});

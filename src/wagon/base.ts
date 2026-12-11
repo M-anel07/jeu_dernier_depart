@@ -50,7 +50,7 @@ if( DEBUG ) {
 }
 
 /* BOUCLE DE RENDU */
-// La caméra FPS est créée dans player.ts. Comme chest.ts charge un .glb de façon asynchrone
+// La caméra FPS est créée dans player.ts. Comme props.ts charge des .glb de façon asynchrone
 // (« top-level await »), certains modules peuvent s'exécuter après le premier tour de boucle :
 // on ne dessine donc la scène que lorsqu'une caméra active existe (évite l'erreur « No camera defined »).
 engine.runRenderLoop(() => {

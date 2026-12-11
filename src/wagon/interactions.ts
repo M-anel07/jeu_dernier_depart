@@ -1,0 +1,402 @@
+// src/wagon/interactions.ts
+import { Color3, MeshBuilder, Vector3, type AbstractMesh, type Mesh } from "@babylonjs/core";
+import { highlightLayer, scene } from "./base.ts";
+import { LOCKER, PALETTE, STATION, WAGON } from "./config.ts";
+import { hooksKeyPress } from "./controls/keyboard.ts";
+import { hooksMouseClick, isPlaying } from "./controls/mouse.ts";
+import { hooksRenderLoop } from "./controls/refresh.ts";
+import { holdDocument, isHolding, putAway, type Document } from "./hands.ts";
+import { setPrompt } from "./hud.ts";
+import { createMaterial, seededRandom } from "./materials.ts";
+import { agedTicket, wornTicket } from "./wear.ts";
+import { think } from "./narrative.ts";
+import { bellMeshes, bellPosition, ringBell, showDeparture } from "./props.ts";
+import { postIt, postItPosition } from "./clues.ts";
+import { suitcaseModel } from "./environment.ts";
+import { triggerEnding } from "./ending.ts";
+import { playerCamera, playerLock, playerOnBoard, playerRoot, playerSeated, sitDown, standUp } from "./player.ts";
+import { isBagOpen, keep, selectInBag, takeFromBag, toggleBag } from "./inventory.ts";
+import { memo, memoPosition, newspaper, newspaperPosition } from "./trail.ts";
+import { train } from "./game/wagon_onRails.ts";
+import { leverItem } from "./game/lever_controls.ts";
+import { doorPrompt, haltPrompt, useDoor } from "./game/wagon_player_collision.ts";
+import { addClue } from "./inquiry.ts";
+import { unlockDoors } from "./train_doors.ts";
+import { wagonRoot } from "./wagon.ts";
+import { addToZones } from "./zones.ts";
+
+/*
+    Objets à examiner ou actionner : journal, note, valise, cloche, billet de la place 42, sièges,
+    levier, rapport et post-it du dépôt, consigne du terminus.
+
+    Une seule touche pour agir : E (prendre, lire, ranger, s'asseoir, monter). Il suffit de regarder
+    à peu près l'objet. Tout ce qui est lu reste dans le sac, ouvert avec I.
+    Le clic ne sert plus qu'au levier (levier « cliquable »), sans être nécessaire.
+*/
+
+const INK = "#111827";
+const LUGGAGE_PAPER = "#d9cdb4"; // Carton de l'étiquette
+
+// Le billet que le voyageur a en arrivant : un billet ordinaire, à peine froissé
+const OWN_TICKET:Document = {
+    background:"#efe9da",
+    lines:[
+        { text:"BILLET - vendredi 13 mars 2026", size:0.09, color:"#1e3a5f", weight:700, align:"center" },
+        { text:"Train 8847",   size:0.2,  color:INK, weight:700, align:"center" },
+        { text:"Départ 23:47", size:0.13, color:INK, align:"center" },
+        { text:"Voiture 6  ·  Place 42", size:0.13, color:INK, weight:700, align:"center" },
+    ],
+};
+// Celui qui l'attend place 42 : le même, taché, troué et déchiré
+const TICKET:Document = {
+    background:"#efe9da",
+    cutout    :true,
+    decorate  :agedTicket,
+    lines:[
+        { text:"BILLET - vendredi 13 mars 2026", size:0.09, color:"#7f1d1d", weight:700, align:"center" },
+        { text:"Train 8847",   size:0.2,  color:INK, weight:700, align:"center" },
+        { text:"Départ 23:47", size:0.13, color:INK, align:"center" },
+        { text:"Voiture 6  ·  Place 42", size:0.13, color:INK, weight:700, align:"center" },
+    ],
+};
+/* Nom du passager sur l'étiquette : écrit à la main, puis rendu presque illisible
+   (lettres grattées, traits de rature, tache d'encre). Le joueur devine sans jamais être sûr. */
+function scratchedName(ctx:CanvasRenderingContext2D, width:number, height:number):void {
+    const name = "Camille Laurent";
+    const size = height * 0.155, y = height * 0.73;
+    const rand = seededRandom(642); // Mêmes ratures à chaque lecture
+    ctx.save();
+    ctx.font         = `italic 600 ${size}px "Segoe Print", "Comic Sans MS", cursive`;
+    ctx.textAlign    = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillStyle    = "#1e293b";
+    ctx.fillText(name, width / 2, y);
+    const textWidth = ctx.measureText(name).width;
+    const left      = width / 2 - textWidth / 2;
+
+    // 1. Lettres grattées : petits traits de la couleur du carton par-dessus certaines zones
+    ctx.strokeStyle = LUGGAGE_PAPER;
+    ctx.lineCap     = "round";
+    for (const zone of [0.2, 0.62, 0.9]) {
+        for (let i = 0; i < 22; i++) {
+            const x  = left + textWidth * zone + (rand() - 0.5) * size * 0.8;
+            const dy = (rand() - 0.5) * size;
+            ctx.lineWidth = size * (0.03 + rand() * 0.07);
+            ctx.beginPath();
+            ctx.moveTo(x - size * 0.18, y + dy + size * 0.12);
+            ctx.lineTo(x + size * 0.18, y + dy - size * 0.12);
+            ctx.stroke();
+        }
+    }
+    // 2. Rature : traits tremblés en travers du nom
+    ctx.strokeStyle = "rgba(15, 23, 42, 0.85)";
+    for (const offset of [-0.08, 0.14]) {
+        ctx.lineWidth = size * 0.07;
+        ctx.beginPath();
+        ctx.moveTo(left - size * 0.2, y + offset * size);
+        for (let k = 1; k <= 12; k++) ctx.lineTo(left + textWidth * k / 12, y + offset * size + (rand() - 0.5) * size * 0.3);
+        ctx.stroke();
+    }
+    // 3. Tache d'encre au début du nom de famille, avec quelques éclaboussures
+    const bx = left + textWidth * 0.55;
+    ctx.fillStyle = "rgba(10, 15, 35, 0.92)";
+    ctx.filter    = `blur(${size * 0.025}px)`; // Bord légèrement bu par le carton
+    for (let i = 0; i < 26; i++) {
+        const angle = rand() * Math.PI * 2;
+        const far   = i < 18 ? rand() * size * 0.3 : size * (0.4 + rand() * 0.5);
+        const r     = i < 18 ? size * (0.1 + rand() * 0.18) : size * 0.035;
+        ctx.beginPath();
+        ctx.arc(bx + Math.cos(angle) * far, y + Math.sin(angle) * far * 0.7, r, 0, Math.PI * 2);
+        ctx.fill();
+    }
+    ctx.restore();
+}
+
+// L'étiquette de la valise abandonnée
+const LUGGAGE:Document = {
+    background:LUGGAGE_PAPER,
+    decorate  :scratchedName,
+    lines:[
+        { text:"BAGAGE ABANDONNÉ", size:0.1, color:"#7f1d1d", weight:700, align:"center" },
+        { text:"Voiture 6.",       size:0.2, color:INK, weight:700, align:"center" },
+        { text:"\u00a0",          size:0.3 }, // Place réservée au nom, dessiné par scratchedName()
+    ],
+};
+// Le billet final, trouvé dans la consigne
+const LAST_TICKET:Document = {
+    background:"#f6efdc",
+    cutout    :true,
+    decorate  :wornTicket,
+    lines:[
+        { text:"Voyageur inconnu.", size:0.12, color:"#7f1d1d", weight:700, align:"center" },
+        { text:"Vendredi 13 mars 2026. Départ 23:47.", size:0.075, color:INK, align:"center" },
+        { text:"Train 8847. Voiture 6. Place 42.",     size:0.1,  color:INK, weight:700, align:"center" },
+        { text:"Arrivée : jamais.", size:0.15, color:INK, weight:700, align:"center" },
+    ],
+};
+
+// Le rapport de maintenance, signalé trois fois et ignoré
+const REPORT:Document = {
+    background:"#eceae3",
+    lines:[
+        { text:"RAPPORT DE MAINTENANCE",                size:0.09,  color:"#7f1d1d", weight:700, align:"center" },
+        { text:"Rame 8847. Signalement n°3.",           size:0.1,   color:INK, weight:700 },
+        { text:"Défaut de freinage, voiture 6.",        size:0.1,   color:INK },
+        { text:"Statut : reporté.",                     size:0.1,   color:"#b91c1c", weight:700 },
+        { text:"Motif : maintien du service vendredi.", size:0.085, color:INK },
+        { text:"À traiter après le week-end.",          size:0.085, color:INK },
+        // Deux lignes courtes et centrées : les pouces qui tiennent la feuille ne masquent rien
+        { text:"Antécédent : accident du 8 novembre 2024.", size:0.058, color:"#7f1d1d", weight:700, align:"center" },
+        { text:"Rame interdite de circulation.",            size:0.058, color:"#7f1d1d", weight:700, align:"center" },
+    ],
+};
+// Le journal du lendemain du premier accident
+const PRESS:Document = {
+    background:"#d8d2c2",
+    lines:[
+        { text:"LA VOIX DU RAIL - samedi 9 novembre 2024", size:0.07,  color:INK, weight:700, align:"center" },
+        { text:"La rame 8847 percute un butoir",          size:0.105, color:"#7f1d1d", weight:700, align:"center" },
+        { text:"Hier soir, 8 novembre, les freins de la voiture 6 n'ont pas répondu.", size:0.075, color:INK, align:"center" },
+        { text:"La ligne est fermée. La rame ne doit plus circuler.",                  size:0.075, color:INK, align:"center" },
+    ],
+};
+// La note aux agents, datée de ce soir
+const MEMO:Document = {
+    background:"#e6e1d0",
+    lines:[
+        { text:"NOTE AUX AGENTS - 13 mars 2026", size:0.08,  color:"#7f1d1d", weight:700, align:"center" },
+        { text:"La rame 8847 reprend le service ce soir, départ 23:47.",    size:0.085, color:INK, weight:700, align:"center" },
+        { text:"Ne pas évoquer l'arrêté du 8 novembre 2024 aux voyageurs.", size:0.075, color:INK, align:"center" },
+    ],
+};
+// Le post-it collé sur la machine
+const NOTE:Document = {
+    background:"#f2d95c",
+    lines:[
+        { text:"J'ai prévenu trois fois. Personne n'a répondu.", size:0.14, color:INK, align:"center", font:`"Segoe Print", "Comic Sans MS", cursive` },
+        { text:"Comme avant le 8 novembre 2024.",               size:0.085, color:"#7f1d1d", align:"center", font:`"Segoe Print", "Comic Sans MS", cursive` },
+    ],
+};
+
+interface Interactable {
+    hitbox   : Mesh;             // Zone de visée (invisible)
+    visuals  : Mesh[];           // Meshes mis en surbrillance
+    label    : string | (() => string); // Texte de l'invite (fixe ou selon l'état)
+    reach   ?: number;           // Portée propre (m), sinon REACH
+    precise ?: boolean;          // true : il faut le viser (pas de tolérance), pour les sièges
+    available: () => boolean;
+    use      : () => void;
+}
+
+function hitbox(name:string, size:number, position:Vector3, parent:AbstractMesh["parent"] = null):Mesh {
+    const box = MeshBuilder.CreateBox(name, { size }, scene);
+    box.parent    = parent;
+    box.position  = position.clone();
+    box.isVisible = false;
+    return box;
+}
+
+/* BILLET posé sur le siège 42 */
+const paper = createMaterial("interactions.paper", { color:new Color3(0.9, 0.87, 0.76), emissive:new Color3(0.22, 0.2, 0.15) });
+const ticketMesh = MeshBuilder.CreateBox("interactions.ticket", { width:0.3, height:0.012, depth:0.16 }, scene);
+ticketMesh.parent     = wagonRoot;
+ticketMesh.position.set(0.9, WAGON.FLOOR_Y + 0.51, -0.95);
+ticketMesh.rotation.y = 0.35;
+ticketMesh.material   = paper;
+addToZones(ticketMesh, ["wagon"]);
+let ticketTaken = false;
+
+/* VALISE abandonnée dans le hall : un clone du modèle (une instance ne se surligne pas seule) */
+const H = STATION.PLATFORM.HEIGHT;
+const suitcase = suitcaseModel.clone("interactions.suitcase");
+suitcase.isVisible = true;
+suitcase.position.set(8.6, H, 37);
+suitcase.rotation.y = -0.5;
+suitcase.checkCollisions = true;
+addToZones(suitcase, ["hall"]);
+
+/* RAPPORT DE MAINTENANCE posé sur l'établi du dépôt */
+const report = MeshBuilder.CreateBox("interactions.report", { width:0.42, height:0.015, depth:0.3 }, scene);
+report.position.set(48, H + 0.93, 111.15);
+report.rotation.y = -0.2;
+report.material   = paper;
+addToZones(report, ["depot"]);
+
+let lastTicketRead = false; // Le billet final a-t-il été lu ?
+
+// Montre un document et le garde dans le sac
+function read(name:string, doc:Document):void {
+    holdDocument(doc);
+    keep(name, doc);
+}
+keep("Mon billet", OWN_TICKET); // Celui qu'on a en arrivant
+
+/* SIÈGES où l'on peut s'asseoir (les autres sont encombrés de bagages) */
+const SEAT_42 = new Vector3(1.15, 0, -1.0);
+const seats:Interactable[] = [
+    SEAT_42, new Vector3(1.15, 0, 0.2), new Vector3(1.15, 0, 1.4), new Vector3(-1.15, 0, 1.4),
+    new Vector3(1.15, 0, -2.2), new Vector3(1.15, 0, -3.4), new Vector3(-1.15, 0, -1.0), new Vector3(-1.15, 0, -4.6),
+].map((seat, i) => ({
+    hitbox   : hitbox(`interactions.seat.${i}`, 0.75, new Vector3(Math.sign(seat.x) * 0.95, WAGON.FLOOR_Y + 0.6, seat.z), wagonRoot),
+    visuals  : [],
+    label    : seat === SEAT_42 ? "E : s'asseoir à la place 42" : "E : s'asseoir",
+    reach    : 2,
+    precise  : true,
+    // La place 42 n'est libre qu'une fois le billet ramassé
+    available: () => playerOnBoard && !playerSeated && (seat !== SEAT_42 || ticketTaken),
+    use      : () => {
+        sitDown(seat);
+        if( seat === SEAT_42 ) think("sit");
+    },
+}));
+
+const items:Interactable[] = [
+    leverItem,
+    {
+        hitbox   : hitbox("interactions.ticket.hit", 0.55, ticketMesh.position, wagonRoot),
+        visuals  : [ticketMesh],
+        label    : "E : prendre le billet de la place 42",
+        available: () => !ticketTaken && playerOnBoard,
+        use      : () => {
+            ticketTaken = true;
+            addClue("billet");
+            ticketMesh.setEnabled(false);
+            read("Billet de la place 42", TICKET);
+            think("ticket");
+        },
+    },
+    {
+        hitbox   : hitbox("interactions.press.hit", 0.7, newspaperPosition),
+        visuals  : [newspaper],
+        label    : "E : lire le journal",
+        available: () => !playerOnBoard,
+        use      : () => { read("Journal du 9 novembre 2024", PRESS); addClue("journal"); think("press"); },
+    },
+    {
+        hitbox   : hitbox("interactions.memo.hit", 0.55, memoPosition),
+        visuals  : [memo],
+        label    : "E : lire la note",
+        available: () => !playerOnBoard,
+        use      : () => { read("Note aux agents", MEMO); addClue("note"); think("memo"); },
+    },
+    {
+        hitbox   : hitbox("interactions.suitcase.hit", 0.9, suitcase.position.add(new Vector3(0, 0.35, 0))),
+        visuals  : [suitcase],
+        label    : "E : examiner la valise",
+        available: () => !playerOnBoard,
+        use      : () => { read("Étiquette de la valise", LUGGAGE); addClue("valise"); think("luggage"); },
+    },
+    {
+        // Cloche de départ : elle sonne autant de fois qu'on le veut (aucun écran ne s'ouvre)
+        hitbox   : hitbox("interactions.bell.hit", 0.8, bellPosition),
+        visuals  : bellMeshes,
+        label    : "E : sonner la cloche de départ",
+        available: () => !playerOnBoard,
+        use      : () => { ringBell(); unlockDoors(); think("bell"); },
+    },
+    {
+        hitbox   : hitbox("interactions.report.hit", 0.7, report.position),
+        visuals  : [report],
+        label    : "E : lire le rapport de maintenance",
+        available: () => !playerOnBoard,
+        use      : () => { read("Rapport de maintenance", REPORT); think("report"); },
+    },
+    {
+        hitbox   : hitbox("interactions.postit.hit", 0.55, postItPosition),
+        visuals  : [postIt],
+        label    : "E : lire le post-it",
+        available: () => !playerOnBoard,
+        use      : () => { read("Post-it", NOTE); think("postit"); },
+    },
+    {
+        hitbox   : hitbox("interactions.locker.hit", 1.2, LOCKER.POSITION.add(new Vector3(-0.2, 0.9, 0))),
+        visuals  : [],
+        label    : "E : prendre ce que contient la consigne",
+        available: () => !playerOnBoard && train.state === "arrived",
+        use      : () => {
+            lastTicketRead = true;
+            holdDocument(LAST_TICKET);
+            think("last");
+            showDeparture(600); // L'horloge de la gare atteint enfin 23:47
+        },
+    },
+];
+
+items.push(...seats);
+
+const REACH = 3; // Distance maximale du personnage à l'objet (m)
+let target:Interactable | null = null;
+
+// Ranger le document ; ranger le billet final déclenche la fin de la partie
+function stow():void {
+    putAway();
+    if( lastTicketRead ) triggerEnding();
+}
+
+const AIM_CONE = Math.cos(32 * Math.PI / 180); // Tolérance de visée : 32° autour du réticule
+
+// Objet disponible et à portée : d'abord celui que le réticule touche, sinon le mieux placé
+// dans un cône devant les yeux (pas besoin de viser au pixel près)
+function aimed():Interactable | null {
+    if( isHolding() || isBagOpen() ) return null;
+    const eyes = playerRoot.getAbsolutePosition().add(new Vector3(0, 1.2, 0));
+    const near = items.filter(item => item.available()
+        && Vector3.Distance(eyes, item.hitbox.getAbsolutePosition()) < (item.reach ?? REACH));
+    if( !near.length ) return null;
+    const ray = playerCamera.getForwardRay(9, playerCamera.getWorldMatrix(), playerCamera.globalPosition);
+    const hit = near.find(item => !!scene.pickWithRay(ray, mesh => mesh === item.hitbox)?.hit);
+    if( hit ) return hit;
+    const loose = near.filter(item => !item.precise);
+    if( !loose.length ) return null;
+    // Produit scalaire de deux vecteurs unitaires = cosinus de l'angle entre eux
+    const facing = (item:Interactable) =>
+        Vector3.Dot(ray.direction, item.hitbox.getAbsolutePosition().subtract(playerCamera.globalPosition).normalize());
+    const best = loose.reduce((a, b) => facing(b) > facing(a) ? b : a);
+    return facing(best) > AIM_CONE ? best : null;
+}
+
+hooksRenderLoop.set("interactions.aim", () => {
+    const next = aimed();
+    if( next !== target ) {
+        target?.visuals.forEach(mesh => highlightLayer.removeMesh(mesh));
+        next?.visuals.forEach(mesh => highlightLayer.addMesh(mesh, Color3.FromHexString(PALETTE.HEX.AMBRE)));
+        target = next;
+    }
+    const label  = typeof target?.label === "function" ? target.label() : target?.label;
+    const action = isBagOpen()  ? ""
+        : isHolding()           ? "E : ranger dans le sac"
+        : label ?? (playerSeated ? "E : se lever" : doorPrompt());
+    setPrompt("interactions", [haltPrompt(), action].filter(Boolean).join("  ·  "));
+});
+
+// Le levier reste cliquable ; tout le reste se fait avec E
+hooksMouseClick.set("interactions.click", () => {
+    if( target === leverItem ) leverItem.use();
+});
+
+// Choix dans le sac : flèches ou Q / D (codes physiques)
+const PREVIOUS = ["ArrowLeft", "ArrowUp", "KeyA", "KeyW"];
+const NEXT     = ["ArrowRight", "ArrowDown", "KeyD", "KeyS"];
+
+// Un seul distributeur de touches, pour qu'un appui ne fasse jamais deux actions
+hooksKeyPress.set("interactions.keys", (code:string) => {
+    if( !isPlaying() ) return;
+    if( isBagOpen() ) {
+        if( code === "KeyI" ) toggleBag(false);
+        else if( PREVIOUS.includes(code) ) selectInBag(-1);
+        else if( NEXT.includes(code) ) selectInBag(1);
+        else if( code === "KeyE" ) {
+            const doc = takeFromBag();
+            if( doc ) holdDocument(doc);
+        }
+        return;
+    }
+    if( code === "KeyI" ) {
+        if( !isHolding() && !playerLock.frozen ) toggleBag(true);
+    } else if( code === "KeyE" ) {
+        if( isHolding() ) stow();
+        else if( target ) target.use();
+        else if( playerSeated ) standUp();
+        else useDoor();
+    }
+});

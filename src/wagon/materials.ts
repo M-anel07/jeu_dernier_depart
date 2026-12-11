@@ -70,16 +70,36 @@ function stains(ctx:Ctx, size:number, rand:() => number, count:number, color:str
     ctx.globalAlpha = 1;
 }
 
+// Fissures : lignes brisées sombres (le temps a passé, plus personne n'entretient)
+function cracks(ctx:Ctx, size:number, rand:() => number, count:number):void {
+    ctx.strokeStyle = "rgba(8,10,14,0.55)";
+    ctx.lineWidth   = 1.5;
+    for (let i = 0; i < count; i++) {
+        let x = rand() * size, y = rand() * size, a = rand() * Math.PI * 2;
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        for (let k = 0; k < 8; k++) {
+            a += (rand() - 0.5) * 1.2;
+            x += Math.cos(a) * size * 0.025;
+            y += Math.sin(a) * size * 0.025;
+            ctx.lineTo(x, y);
+        }
+        ctx.stroke();
+    }
+}
+
 /* TEXTURES */
 // Béton brut : base #64748B, grain, coulures verticales (eau de pluie) et taches
 function concreteTexture(name:string, seed:number, base:string):DynamicTexture {
     return makeTexture(name, 512, seed, (ctx, size, rand) => {
         ctx.fillStyle = base;
         ctx.fillRect(0, 0, size, size);
-        speckle(ctx, size, rand, 9000, 2, "#9aa5b5", "#2b3442", 0.35);
-        stains(ctx, size, rand, 10, "rgba(20,25,35,1)");
+        speckle(ctx, size, rand, 11000, 2.5, "#9aa5b5", "#222a36", 0.45);
+        stains(ctx, size, rand, 5, "rgba(16,20,28,1)"); // Peu de grandes taches : les décalcomanies (decay.ts) évitent la répétition
+        stains(ctx, size, rand, 3, "rgba(70,52,32,1)"); // Auréoles d'infiltration
+        cracks(ctx, size, rand, 4);
         // Coulures : fines bandes verticales plus sombres partant du haut
-        for (let i = 0; i < 26; i++) {
+        for (let i = 0; i < 40; i++) {
             const x = rand() * size, w = 1 + rand() * 4, h = size * (0.2 + rand() * 0.8);
             const g = ctx.createLinearGradient(0, 0, 0, h);
             g.addColorStop(0, "rgba(15,18,25,0.45)");
@@ -105,7 +125,8 @@ function tilesTexture(name:string, seed:number):DynamicTexture {
             ctx.fillStyle = `rgb(${v},${v + 6},${v + 16})`;
             ctx.fillRect(i * s + 3, j * s + 3, s - 6, s - 6);
         }
-        speckle(ctx, size, rand, 7000, 2, "#a3acba", "#1f2630", 0.3);
+        speckle(ctx, size, rand, 11000, 2.5, "#a3acba", "#12161d", 0.45);
+        cracks(ctx, size, rand, 2);
         // Peu de taches et très diffuses : sinon le motif se répète visiblement tous les 2 m
         ctx.globalAlpha = 0.5;
         stains(ctx, size, rand, 2, "rgba(10,12,16,0.6)");
@@ -159,8 +180,9 @@ function steelTexture(name:string, seed:number):DynamicTexture {
             ctx.fillStyle = "rgba(255,255,255,0.06)";
             ctx.fillRect(x + 3, 0, 2, size);
         }
-        stains(ctx, size, rand, 5, "rgba(90,50,25,1)"); // Rouille
-        speckle(ctx, size, rand, 1500, 1.5, "#64748b", "#0b0f16", 0.3);
+        stains(ctx, size, rand, 11, "rgba(95,50,22,1)"); // Rouille
+        stains(ctx, size, rand, 5, "rgba(8,10,14,1)");    // Noir de fumée et d'huile
+        speckle(ctx, size, rand, 2500, 1.5, "#64748b", "#0b0f16", 0.4);
     });
 }
 
@@ -221,7 +243,7 @@ export const MATERIALS = {
     roof        : createMaterial("mat.roof",         { texture:steelTexture("tex.roof", 13), color:new Color3(0.55, 0.6, 0.7), twoSided:true }),
     signNavy    : createMaterial("mat.signNavy",     { color:PALETTE.BLEU_NUIT, specular:0.2 }),
     // Fenêtres de la halle : verre dépoli à peine éclairé par la ville (émissif faible)
-    window      : createMaterial("mat.window",       { color:Color3.Black(), emissive:new Color3(0.07, 0.1, 0.16), specular:0.6, roughness:128 }),
+    window      : createMaterial("mat.window",       { color:Color3.Black(), specular:0 }),
     // Verrière : vitrage bleuté éclairé par la lune, NON atténué par le brouillard pour être vu de très loin
     glass       : createMaterial("mat.glass",        { color:new Color3(0.1, 0.14, 0.2), emissive:new Color3(0.16, 0.23, 0.36), alpha:0.55, twoSided:true, fog:false }),
     glassFrame  : createMaterial("mat.glassFrame",   { color:new Color3(0.02, 0.025, 0.035), emissive:new Color3(0.012, 0.016, 0.024), fog:false }),
@@ -232,3 +254,27 @@ export const MATERIALS = {
 };
 // Les matériaux lumineux ne doivent pas être assombris par l'éclairage de la scène
 for (const m of [MATERIALS.neonTube, MATERIALS.exitGreen, MATERIALS.amberLamp]) m.disableLighting = true;
+
+/* HAUTES FENÊTRES DE LA HALLE : huisserie claire, ciel de nuit et lumières de la ville derrière.
+   (Un simple aplat sombre se lisait comme un grand rectangle noir posé sur le mur.) */
+const windowTexture = makeTexture("tex.window", 512, 46, (ctx, size, rand) => {
+    const sky = ctx.createLinearGradient(0, 0, 0, size);
+    sky.addColorStop(0,    "#16294a");
+    sky.addColorStop(0.65, "#2b456e");
+    sky.addColorStop(1,    "#4a4256");
+    ctx.fillStyle = sky;
+    ctx.fillRect(0, 0, size, size);
+    // Toits de la ville en bas du vitrage, avec quelques fenêtres allumées
+    for (let x = 0; x < size; x += 62) {
+        const h = 60 + rand() * 150;
+        ctx.fillStyle = "#0c1526";
+        ctx.fillRect(x, size - h, 60, h);
+        ctx.fillStyle = "#e9a52c";
+        for (let k = 0; k < 5; k++) if( rand() < 0.5 ) ctx.fillRect(x + 8 + rand() * 40, size - h + 10 + rand() * (h - 25), 8, 7);
+    }
+    // Huisserie métallique : cadre, deux montants et quatre traverses
+    ctx.fillStyle = "#8390a6";
+    for (const x of [0, size / 3, size * 2 / 3, size - 18]) ctx.fillRect(x, 0, 18, size);
+    for (let y = 0; y <= size - 12; y += (size - 12) / 5) ctx.fillRect(0, y, size, 12);
+});
+MATERIALS.window.emissiveTexture = windowTexture;

@@ -2,16 +2,19 @@
 import { Camera, Mesh, MeshBuilder, Scalar, TransformNode, UniversalCamera, Vector3 } from "@babylonjs/core";
 import { scene } from "./base.ts";
 import { CONTROLS, PLAYER } from "./config.ts";
-import { hooksMouseMove, isPointerLocked } from "./controls/mouse.ts";
-import { hooksKeyboard, type Keys } from "./controls/keyboard.ts";
-import { wagonHitbox, wagonRoot } from "./wagon.ts";
+import { hooksMouseMove, isPlaying } from "./controls/mouse.ts";
+import { hooksKeyboard, hooksKeyPress, type Keys } from "./controls/keyboard.ts";
+import { isWalkable, wagonRoot } from "./wagon.ts";
+import { STATION, WAGON } from "./config.ts";
+import { setPrompt } from "./hud.ts";
 
 /*
-    Le voyageur de la place 42, en vue à la première personne (FPS).
+    Le voyageur de la place 42, vu en première personne (FPS) EN PERMANENCE : marche,
+    exploration, wagon, tunnel et frayeurs (aucun changement de vue ne doit les annoncer).
 
     Hiérarchie (parenting) :
         playerRoot (Mesh vide, aux pieds)  ← tourne autour de Y (regard gauche/droite)
-          ├─ playerBody (capsule invisible)  ← utilisée pour les tests de contact (wagon, porte)
+          ├─ playerBody (capsule invisible)  ← utilisée pour les tests de contact
           └─ cameraPivot (à hauteur des yeux) ← tourne autour de X (regard haut/bas)
                └─ playerCamera
     Séparer les deux rotations évite l'effet de « roulis » : la tête ne penche jamais sur le côté.
@@ -19,9 +22,12 @@ import { wagonHitbox, wagonRoot } from "./wagon.ts";
 
 /* VARIABLES */
 // Configurations
-const { MOUSE_SENSITIVITY, PITCH_MIN, PITCH_MAX, MOVE_SPEED, RUN_MULTIPLIER, ACCELERATION, GRAVITY } = CONTROLS;
-const { DIAMETER, HEIGHT, EYE_HEIGHT, INITIAL_POS, INITIAL_YAW, INITIAL_PITCH, FOV, NEAR_CLIP, BOB_FREQUENCY, BOB_AMPLITUDE } = PLAYER;
+const { MOUSE_SENSITIVITY, PITCH_MIN, PITCH_MAX, MOVE_SPEED, RUN_MULTIPLIER, ACCELERATION, GRAVITY, JUMP_SPEED, CLIMB_TIME } = CONTROLS;
+const { DIAMETER, HEIGHT, EYE_HEIGHT, SEATED_EYE, INITIAL_POS, INITIAL_YAW, INITIAL_PITCH, FOV, NEAR_CLIP, BOB_FREQUENCY, BOB_AMPLITUDE } = PLAYER;
 // États
+// frozen : le joueur examine un objet ; bag : le sac est ouvert. Dans les deux cas il ne marche pas
+export const playerLock = { frozen:false, bag:false };
+export let playerSeated  = false; // Assis dans la voiture 6
 export let playerReady   = false;
 export let playerOnBoard = false;
 
@@ -68,14 +74,39 @@ const targetVel   = Vector3.Zero(); // Vitesse visée d'après le clavier
 const step        = Vector3.Zero(); // Déplacement de l'image (réutilisé pour éviter les allocations)
 let verticalSpeed = 0;              // Vitesse verticale (chute)
 let bobPhase      = 0;              // Phase du balancement de tête
+let groundedFor   = 0;              // Marge après le dernier contact avec le sol (autorise le saut)
+
+/* REMONTER DE LA VOIE : le quai (1,10 m) est trop haut pour un saut, on s'y hisse avec Espace */
+const { HEIGHT:QUAY_Y, EDGE_X, Z_START } = STATION.PLATFORM;
+const climbFrom = Vector3.Zero(), climbTo = Vector3.Zero();
+let climbing = -1; // Avancement de 0 à 1 (−1 : on ne grimpe pas)
+// Sur la voie, au pied du bord du quai ?
+function canClimb():boolean {
+    const p = playerRoot.position;
+    return !playerOnBoard && p.y < QUAY_Y - 0.3 && p.x > EDGE_X - 1.2 && p.x < EDGE_X
+        && p.z > Z_START && p.z < STATION.TRACK_BLOCK_Z;
+}
 
 function movePlayer(keys:Keys, dt:number):void {
-    if( playerOnBoard ) return;   // À bord, c'est le wagon qui transporte le joueur
     dt = Math.min(dt, 0.1);       // Protection contre un énorme dt (onglet en arrière-plan)
+
+    setPrompt("climb", climbing < 0 && canClimb() ? "Espace : remonter sur le quai" : "");
+    if( climbing >= 0 ) {
+        // Deux temps : on monte à la hauteur du quai, puis on bascule dessus
+        climbing = Math.min(1, climbing + dt / CLIMB_TIME);
+        const up = Math.min(1, climbing / 0.6), over = Math.max(0, (climbing - 0.6) / 0.4);
+        playerRoot.position.set(
+            climbFrom.x + (climbTo.x - climbFrom.x) * over,
+            climbFrom.y + (climbTo.y - climbFrom.y) * up,
+            climbFrom.z,
+        );
+        if( climbing === 1 ) { climbing = -1; stopMotion(); }
+        return;
+    }
 
     // 1. Lecture du clavier (codes physiques : ZQSD en AZERTY = WASD en QWERTY, voir keyboard.ts)
     let forward = 0, strafe = 0;
-    if( isPointerLocked() ) {     // En pause (souris libérée), le personnage ne bouge pas
+    if( isPlaying() && !playerLock.frozen && !playerLock.bag ) { // Immobile en pause, en lisant ou sac ouvert
         if (keys["KeyW"] || keys["ArrowUp"])    forward += 1;
         if (keys["KeyS"] || keys["ArrowDown"])  forward -= 1;
         if (keys["KeyD"] || keys["ArrowRight"]) strafe  += 1;
@@ -103,6 +134,25 @@ function movePlayer(keys:Keys, dt:number):void {
     const k = 1 - Math.exp(-ACCELERATION * dt);
     velocity.addInPlace(targetVel.subtract(velocity).scaleInPlace(k));
 
+    // À bord : playerRoot est ENFANT du wagon, sa position et ses vitesses sont donc LOCALES.
+    // On avance axe par axe pour pouvoir glisser le long des sièges.
+    if( playerOnBoard ) {
+        // La hauteur des yeux rejoint en douceur la position assise ou debout
+        const eye = playerSeated ? SEATED_EYE : EYE_HEIGHT;
+        cameraPivot.position.y += (eye - cameraPivot.position.y) * (1 - Math.exp(-8 * dt));
+        if( playerSeated ) { stopMotion(); return; } // Assis : on regarde autour de soi, sans marcher
+        const x = playerRoot.position.x + velocity.x * dt;
+        const z = playerRoot.position.z + velocity.z * dt;
+        if( isWalkable(x, playerRoot.position.z) ) playerRoot.position.x = x;
+        if( isWalkable(playerRoot.position.x, z) ) playerRoot.position.z = z;
+        // Saut à bord : même gravité, le plancher du wagon sert de sol
+        verticalSpeed -= GRAVITY * dt;
+        playerRoot.position.y = Math.max(WAGON.FLOOR_Y, playerRoot.position.y + verticalSpeed * dt);
+        if( playerRoot.position.y === WAGON.FLOOR_Y ) { verticalSpeed = 0; groundedFor = 0.12; }
+        else groundedFor -= dt;
+        return;
+    }
+
     // 4. Déplacement horizontal avec collisions : Babylon fait glisser l'ellipsoïde le long des murs
     playerRoot.computeWorldMatrix(true);
     velocity.scaleToRef(dt, step);
@@ -110,12 +160,17 @@ function movePlayer(keys:Keys, dt:number):void {
 
     // 5. Gravité, appliquée séparément (évite de « freiner » la marche contre le sol).
     //    Si le sol nous a arrêtés plus tôt que prévu, on est posé : la vitesse de chute repart de zéro.
+    //    En montée (saut), un arrêt prématuré signifie qu'on a heurté un plafond.
     verticalSpeed -= GRAVITY * dt;
     const expectedY = playerRoot.position.y + verticalSpeed * dt;
     step.set(0, verticalSpeed * dt, 0);
     playerRoot.computeWorldMatrix(true);
     playerRoot.moveWithCollisions(step);
-    if( playerRoot.position.y > expectedY + 0.001 ) verticalSpeed = 0;
+    groundedFor -= dt;
+    if( verticalSpeed <= 0 && playerRoot.position.y > expectedY + 0.0002 ) {
+        verticalSpeed = 0;
+        groundedFor   = 0.12; // Au sol (la marge absorbe les images sans contact détecté)
+    } else if( verticalSpeed > 0 && playerRoot.position.y < expectedY - 0.01 ) verticalSpeed = 0;
 
     // 6. Filet de sécurité (pas de mort ni d'échec) : si le joueur passe sous le décor,
     //    il est replacé discrètement au début du quai.
@@ -128,7 +183,7 @@ function movePlayer(keys:Keys, dt:number):void {
     // 7. Balancement de la tête : sinusoïde dont la phase avance avec la distance parcourue.
     //    L'amplitude est proportionnelle à la vitesse → elle s'éteint en douceur à l'arrêt.
     const horizontalSpeed = Math.hypot(velocity.x, velocity.z);
-    bobPhase += horizontalSpeed * dt * BOB_FREQUENCY * Math.PI;
+    if( groundedFor > 0 ) bobPhase += horizontalSpeed * dt * BOB_FREQUENCY * Math.PI; // Pas de balancement en l'air
     const bobAmount = Math.min(horizontalSpeed / MOVE_SPEED, 1.5) * BOB_AMPLITUDE;
     cameraPivot.position.y = EYE_HEIGHT + Math.sin(bobPhase) * bobAmount;
 }
@@ -144,21 +199,70 @@ function pivotCamera(event:PointerEvent):void {
     cameraPivot.rotation.x = Scalar.Clamp(cameraPivot.rotation.x + dy * MOUSE_SENSITIVITY, PITCH_MIN, PITCH_MAX);
 }
 
+/* SAUT (Espace), ou rétablissement sur le quai depuis la voie */
+hooksKeyPress.set("player.jump", (code:string) => {
+    if( code !== "Space" || !isPlaying() || playerLock.frozen || playerLock.bag || playerSeated || climbing >= 0 ) return;
+    if( canClimb() ) {
+        climbFrom.copyFrom(playerRoot.position);
+        climbTo.set(EDGE_X + 0.6, QUAY_Y + 0.02, playerRoot.position.z);
+        climbing = 0;
+    } else if( groundedFor > 0 ) {
+        verticalSpeed = JUMP_SPEED;
+        groundedFor   = 0;
+    }
+});
+
 // Gestion des événements
 hooksKeyboard.set('player.move', movePlayer);
 hooksMouseMove.set('player.pivotCamera', pivotCamera);
 
-/* CONTRÔLES (montée / descente du wagon — seront réécrits à l'étape 3 avec un vrai parenting) */
-export function setOnBoard() { // Le joueur est à bord du wagon
-    playerOnBoard       = true; // On met à jour l'état du joueur pour indiquer qu'il est à bord du wagon
-    playerRoot.position = wagonRoot.position; // Même objet Vector3 que le wagon : le joueur suit le wagon
-    wagonHitbox.dispose(); // On supprime la hitbox du wagon pour éviter les collisions avec le joueur
-}
-export function setOutBoard() { // Le joueur est hors du wagon
-    playerRoot.position = Vector3.Zero().add(wagonRoot.position).add(new Vector3(1.5, 0, 0)); // Copie indépendante, à côté du wagon
-    playerOnBoard       = false; // On met à jour l'état du joueur pour indiquer qu'il est hors du wagon
-    verticalSpeed       = 0;
+/* MONTÉE / DESCENTE DU WAGON */
+// Remise à zéro de l'inertie lors d'un changement de repère
+function stopMotion():void {
+    verticalSpeed = 0;
     velocity.setAll(0);
+}
+/* S'ASSEOIR / SE LEVER (à bord) : position locale au wagon, la vue reste en première personne */
+// seat : centre du siège dans le repère du wagon
+export function sitDown(seat:Vector3):void {
+    if( !playerOnBoard ) return;
+    playerSeated = true;
+    // Un peu vers le couloir, dos au dossier, le regard tourné vers sa vitre
+    playerRoot.position.set(Math.sign(seat.x) * 0.95, WAGON.FLOOR_Y, seat.z + 0.1);
+    playerRoot.rotation.y = Math.sign(seat.x) * 0.6;
+    cameraPivot.rotation.x = 0.02;
+    stopMotion();
+}
+export function standUp():void {
+    if( !playerSeated ) return;
+    playerSeated = false;
+    playerRoot.position.x = Math.sign(playerRoot.position.x) * 0.4; // De retour dans le couloir
+}
+// Monter : le joueur devient ENFANT du wagon. Ses coordonnées passent en repère local :
+// on soustrait le lacet du wagon pour que le regard et le corps ne « sautent » pas.
+export function setOnBoard():void {
+    const side = Vector3.TransformCoordinates(playerRoot.position, wagonRoot.getWorldMatrix().clone().invert()).x;
+    playerRoot.parent = wagonRoot;
+    playerRoot.position.set(Math.sign(side || 1) * 0.9, WAGON.FLOOR_Y, WAGON.DOOR_Z); // Juste après la porte
+    playerRoot.rotation.y = 0; // Face à l'avant : le levier est visible
+    playerOnBoard = true;
+    stopMotion();
+}
+// Descendre : on repasse en repère monde, du côté du quai (side : +1 droite, −1 gauche du wagon)
+export function setOutBoard(side:number, lookAt?:Vector3):void {
+    const world = wagonRoot.computeWorldMatrix(true);
+    const door  = new Vector3(side * (WAGON.HALF_WIDTH + 1), WAGON.FLOOR_Y, WAGON.DOOR_Z);
+    playerRoot.parent = null;
+    Vector3.TransformCoordinatesToRef(door, world, playerRoot.position);
+    playerRoot.position.y += 0.05;
+    // Face au point demandé, sinon dans le sens de la rame
+    const yaw = lookAt
+        ? Math.atan2(lookAt.x - playerRoot.position.x, lookAt.z - playerRoot.position.z)
+        : wagonRoot.rotation.y;
+    playerRoot.rotation.y = yaw;
+    playerOnBoard = false;
+    playerSeated  = false;
+    stopMotion();
 }
 
 // Le personnage est prêt à être utilisé

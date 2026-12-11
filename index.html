@@ -1,4 +1,5 @@
 <!doctype html>
+<!-- index.html -->
 <html lang="fr">
   <head>
     <meta charset="UTF-8" />
@@ -9,26 +10,145 @@
     <link rel="stylesheet" href="/src/style.css" />
   </head>
   <body>
-    <!-- Zone de rendu Babylon.js -->
-    <canvas id="renderCanvas"></canvas>
+    <!-- Zone de rendu Babylon.js (tabindex : elle peut recevoir le clavier) -->
+    <canvas id="renderCanvas" tabindex="0"></canvas>
 
     <!-- Réticule central (sert de repère pour viser les objets) -->
     <div id="crosshair" aria-hidden="true"></div>
+    <!-- Indication de l'action possible (remplie par hud.ts) -->
+    <div id="prompt" role="status"></div>
+    <!-- Voile de tension autour de l'ombre (stalker.ts) -->
+    <div id="dread" aria-hidden="true"></div>
+    <!-- Bandeau des annonces de gare (announcements.ts) -->
+    <div id="announce" role="status"></div>
+    <!-- Compteur et contenu du sac (inventory.ts) -->
+    <div id="bag-badge"><kbd>I</kbd> Sac · <span id="bag-count">1</span></div>
+    <section id="bag" aria-label="Votre sac" hidden>
+      <h2>Votre sac</h2>
+      <ul id="bag-list"></ul>
+      <p><kbd>←</kbd><kbd>→</kbd> choisir <kbd>E</kbd> sortir <kbd>I</kbd> fermer</p>
+    </section>
+    <!-- Pensées du voyageur (narrative.ts) -->
+    <div id="thought" role="status"></div>
 
-    <!-- Écran d'accueil : affiché tant que la souris n'est pas capturée -->
+    <!-- Rappel des touches pendant les premières secondes sur le quai (hud.ts) -->
+    <div id="keys-hint" class="gone" aria-hidden="true">
+      <span><kbd>↑</kbd><kbd>↓</kbd><kbd>←</kbd><kbd>→</kbd> ou <kbd>Z</kbd><kbd>Q</kbd><kbd>S</kbd><kbd>D</kbd> marcher</span>
+      <span><kbd>Espace</kbd> sauter</span>
+      <span><kbd>E</kbd> agir</span>
+      <span><kbd>I</kbd> sac</span>
+    </div>
+
+    <!-- Écran d'accueil / pause : texte et touches à gauche, la voiture 6 à droite -->
     <div id="intro">
-      <div class="intro-card">
-        <p class="intro-kicker">Train 8847 · Voiture 6 · Place 42</p>
-        <h1>Dernier départ</h1>
-        <p class="intro-date">Vendredi 13 mars 2026 — 23:47</p>
-        <ul class="intro-controls">
-          <li><kbd>Z</kbd><kbd>Q</kbd><kbd>S</kbd><kbd>D</kbd> ou flèches : se déplacer</li>
-          <li><kbd>Maj</kbd> : marcher plus vite</li>
-          <li>Souris : regarder</li>
-          <li><kbd>Échap</kbd> : pause</li>
-        </ul>
-        <p class="intro-start">Cliquez pour entrer dans la gare</p>
-      </div>
+      <main class="cover">
+        <p id="intro-status" class="date">Vendredi 13 mars 2026 - 23:47</p>
+        <h1 class="title">Dernier<br />départ</h1>
+        <p class="tagline">Votre train vous attend voie 6.</p>
+        <button id="start" type="button">Aller sur le quai</button>
+
+        <dl class="controls">
+          <div class="move">
+            <dt>
+              <span class="pad"><kbd>↑</kbd><kbd>←</kbd><kbd>↓</kbd><kbd>→</kbd></span>
+              <span class="or">ou</span>
+              <span class="pad"><kbd>Z</kbd><kbd>Q</kbd><kbd>S</kbd><kbd>D</kbd></span>
+            </dt>
+            <dd>Se déplacer</dd>
+          </div>
+          <div><dt><kbd>Espace</kbd></dt><dd>Sauter</dd></div>
+          <div><dt><kbd>E</kbd></dt><dd>Agir, ranger</dd></div>
+          <div><dt>Souris</dt><dd>Regarder</dd></div>
+          <div><dt><kbd>Maj</kbd></dt><dd>Courir</dd></div>
+          <div><dt><kbd>I</kbd></dt><dd>Votre sac</dd></div>
+          <div><dt><kbd>R</kbd></dt><dd>Quitter la halte</dd></div>
+          <div><dt><kbd>Échap</kbd></dt><dd>Pause</dd></div>
+        </dl>
+      </main>
+
+      <svg class="art" viewBox="0 0 900 900" preserveAspectRatio="xMidYMid slice" role="img" aria-label="La voiture 6 à quai, de nuit, sous une horloge arrêtée à 23:47">
+        <defs><linearGradient id="ciel" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#011826"/><stop offset=".55" stop-color="#12506d"/></linearGradient></defs>
+        <rect width="900" height="900" fill="url(#ciel)"/>
+        <circle cx="664" cy="67" r="1.2" fill="#B5DBDD" opacity="0.8"/>
+        <circle cx="291" cy="135" r="1.2" fill="#B5DBDD" opacity="0.3"/>
+        <circle cx="764" cy="62" r="2" fill="#B5DBDD" opacity="0.8"/>
+        <circle cx="568" cy="54" r="2" fill="#B5DBDD" opacity="0.5"/>
+        <circle cx="42" cy="25" r="1.2" fill="#B5DBDD" opacity="0.3"/>
+        <circle cx="248" cy="268" r="2" fill="#B5DBDD" opacity="0.3"/>
+        <circle cx="584" cy="111" r="2" fill="#B5DBDD" opacity="0.8"/>
+        <circle cx="728" cy="289" r="1.2" fill="#B5DBDD" opacity="0.3"/>
+        <circle cx="469" cy="152" r="1.2" fill="#B5DBDD" opacity="0.3"/>
+        <circle cx="724" cy="226" r="1.2" fill="#B5DBDD" opacity="0.5"/>
+        <circle cx="169" cy="120" r="1.2" fill="#B5DBDD" opacity="0.3"/>
+        <circle cx="104" cy="204" r="1.2" fill="#B5DBDD" opacity="0.5"/>
+        <circle cx="877" cy="186" r="2" fill="#B5DBDD" opacity="0.5"/>
+        <circle cx="836" cy="32" r="2" fill="#B5DBDD" opacity="0.5"/>
+        <circle cx="559" cy="73" r="1.2" fill="#B5DBDD" opacity="0.3"/>
+        <circle cx="575" cy="160" r="2" fill="#B5DBDD" opacity="0.8"/>
+        <circle cx="380" cy="108" r="2" fill="#B5DBDD" opacity="0.3"/>
+        <circle cx="56" cy="126" r="1.2" fill="#B5DBDD" opacity="0.3"/>
+        <circle cx="885" cy="129" r="1.2" fill="#B5DBDD" opacity="0.5"/>
+        <circle cx="294" cy="242" r="2" fill="#B5DBDD" opacity="0.5"/>
+        <circle cx="176" cy="199" r="1.2" fill="#B5DBDD" opacity="0.3"/>
+        <circle cx="696" cy="146" r="2" fill="#B5DBDD" opacity="0.8"/>
+        <circle cx="673" cy="46" r="2" fill="#B5DBDD" opacity="0.8"/>
+        <circle cx="185" cy="283" r="2" fill="#B5DBDD" opacity="0.3"/>
+        <circle cx="177" cy="246" r="1.2" fill="#B5DBDD" opacity="0.5"/>
+        <circle cx="665" cy="295" r="1.2" fill="#B5DBDD" opacity="0.8"/>
+        <circle cx="342" cy="38" r="1.2" fill="#B5DBDD" opacity="0.3"/>
+        <circle cx="834" cy="171" r="1.2" fill="#B5DBDD" opacity="0.5"/>
+        <circle cx="77" cy="118" r="2" fill="#B5DBDD" opacity="0.8"/>
+        <circle cx="332" cy="118" r="2" fill="#B5DBDD" opacity="0.5"/>
+        <circle cx="415" cy="244" r="1.2" fill="#B5DBDD" opacity="0.5"/>
+        <circle cx="152" cy="136" r="2" fill="#B5DBDD" opacity="0.8"/>
+        <circle cx="561" cy="144" r="2" fill="#B5DBDD" opacity="0.8"/>
+        <circle cx="448" cy="214" r="1.2" fill="#B5DBDD" opacity="0.3"/>
+        <circle cx="151" cy="270" r="1.2" fill="#B5DBDD" opacity="0.3"/>
+        <circle cx="783" cy="34" r="1.2" fill="#B5DBDD" opacity="0.3"/>
+        <circle cx="652" cy="91" r="2" fill="#B5DBDD" opacity="0.5"/>
+        <circle cx="620" cy="42" r="1.2" fill="#B5DBDD" opacity="0.5"/>
+        <circle cx="620" cy="249" r="2" fill="#B5DBDD" opacity="0.5"/>
+        <circle cx="576" cy="15" r="2" fill="#B5DBDD" opacity="0.8"/>
+        <circle cx="127" cy="284" r="1.2" fill="#B5DBDD" opacity="0.8"/>
+        <circle cx="358" cy="67" r="1.2" fill="#B5DBDD" opacity="0.5"/>
+        <circle cx="171" cy="242" r="1.2" fill="#B5DBDD" opacity="0.8"/>
+        <circle cx="746" cy="144" r="2" fill="#B5DBDD" opacity="0.3"/>
+        <circle cx="529" cy="64" r="2" fill="#B5DBDD" opacity="0.5"/>
+        <circle cx="760" cy="128" r="52" fill="#B5DBDD"/>
+        <path d="M0 520V386h95V520zM101 520V357h60V520zM167 520V332h68V520zM241 520V375h69V520zM316 520V377h91V520zM413 520V382h67V520zM486 520V367h58V520zM550 520V450h79V520zM635 520V366h90V520zM731 520V442h93V520zM830 520V378h92V520z" fill="#0a334a"/><path d="M12 430h9v12h-9zM34 458h9v12h-9zM56 402h9v12h-9zM78 430h9v12h-9zM113 401h9v12h-9zM113 485h9v12h-9zM201 404h9v12h-9zM253 419h9v12h-9zM275 447h9v12h-9zM297 447h9v12h-9zM350 393h9v12h-9zM372 477h9v12h-9zM520 495h9v12h-9zM647 410h9v12h-9zM669 438h9v12h-9zM691 410h9v12h-9zM691 466h9v12h-9zM765 458h9v12h-9zM886 450h9v12h-9zM908 450h9v12h-9z" fill="#F6B12D" opacity=".7"/>
+        <path d="M0 232L900 190V232L0 274z" fill="#03151f"/><path d="M0 274L900 232" stroke="#B5DBDD" stroke-width="3" opacity=".5"/>
+        <path d="M150 267L330 258L420 700H40z" fill="#B5DBDD" opacity=".09"/><path d="M150 266L330 258" stroke="#f8fafc" stroke-width="9"/>
+        <path d="M130 380Q132 350 170 348H900V650H130z" fill="#12395a"/><path d="M170 348H900V368H150z" fill="#0b2a44"/>
+        <rect x="170" y="404" width="104" height="112" rx="8" fill="#F6B12D" opacity="0.95"/>
+        <g fill="#7a4a08" opacity=".5"><rect x="184" y="470" width="34" height="46" rx="10"/><rect x="230" y="470" width="34" height="46" rx="10"/></g>
+        <rect x="292" y="404" width="104" height="112" rx="8" fill="#F6B12D" opacity="0.95"/>
+        <g fill="#7a4a08" opacity=".5"><rect x="306" y="470" width="34" height="46" rx="10"/><rect x="352" y="470" width="34" height="46" rx="10"/></g>
+        <rect x="414" y="404" width="104" height="112" rx="8" fill="#F6B12D" opacity="0.95"/>
+        <g fill="#7a4a08" opacity=".5"><rect x="428" y="470" width="34" height="46" rx="10"/><rect x="474" y="470" width="34" height="46" rx="10"/></g>
+        <rect x="660" y="404" width="104" height="112" rx="8" fill="#F6B12D" opacity="0.35"/>
+        <g fill="#7a4a08" opacity=".5"><rect x="674" y="470" width="34" height="46" rx="10"/><rect x="720" y="470" width="34" height="46" rx="10"/></g>
+        <rect x="782" y="404" width="104" height="112" rx="8" fill="#F6B12D" opacity="0.95"/>
+        <g fill="#7a4a08" opacity=".5"><rect x="796" y="470" width="34" height="46" rx="10"/><rect x="842" y="470" width="34" height="46" rx="10"/></g>
+        <rect x="538" y="384" width="100" height="266" fill="#06202f"/><rect x="552" y="404" width="30" height="130" fill="#B5DBDD" opacity=".35"/><rect x="594" y="404" width="30" height="130" fill="#B5DBDD" opacity=".35"/><path d="M588 384V650" stroke="#12395a" stroke-width="3"/>
+        <path d="M130 556H538M638 556H900" stroke="#F6B12D" stroke-width="12"/>
+        <g font-family="Bahnschrift, Arial, sans-serif" font-weight="700" fill="#f8fafc"><text x="172" y="612" font-size="34">VOITURE 6</text><text x="672" y="612" font-size="34">8847</text></g>
+        <g fill="#02111b"><rect x="180" y="650" width="190" height="26"/><rect x="660" y="650" width="190" height="26"/><circle cx="215" cy="682" r="24"/><circle cx="335" cy="682" r="24"/><circle cx="695" cy="682" r="24"/><circle cx="815" cy="682" r="24"/></g>
+        <rect y="700" width="900" height="200" fill="#031a27"/>
+        <path d="M0 706H900" stroke="#B5DBDD" stroke-width="5" opacity=".7"/>
+        <rect x="10" y="711" width="26" height="13" fill="#800000"/><rect x="72" y="711" width="26" height="13" fill="#800000"/><rect x="134" y="711" width="26" height="13" fill="#800000"/><rect x="196" y="711" width="26" height="13" fill="#800000"/><rect x="258" y="711" width="26" height="13" fill="#800000"/><rect x="320" y="711" width="26" height="13" fill="#800000"/><rect x="382" y="711" width="26" height="13" fill="#800000"/><rect x="444" y="711" width="26" height="13" fill="#800000"/><rect x="506" y="711" width="26" height="13" fill="#800000"/><rect x="568" y="711" width="26" height="13" fill="#800000"/><rect x="630" y="711" width="26" height="13" fill="#800000"/><rect x="692" y="711" width="26" height="13" fill="#800000"/><rect x="754" y="711" width="26" height="13" fill="#800000"/><rect x="816" y="711" width="26" height="13" fill="#800000"/><rect x="878" y="711" width="26" height="13" fill="#800000"/>
+        <path d="M0 758H900V900H0z" fill="#08293c"/><path d="M0 758H900" stroke="#f8fafc" stroke-width="7"/><path d="M0 782H900" stroke="#F6B12D" stroke-width="10" stroke-dasharray="22 12"/>
+        <path d="M92 800V440H170" fill="none" stroke="#02111b" stroke-width="14"/>
+        <path d="M168 440v18" stroke="#B5DBDD" stroke-width="4"/><path d="M134 528q4-14 10-18q2-48 24-50q22 2 24 50q6 4 10 18z" fill="#F6B12D"/><circle cx="168" cy="538" r="9" fill="#F6B12D"/>
+        <path d="M455 246V272" stroke="#B5DBDD" stroke-width="5"/><circle cx="455" cy="322" r="52" fill="#f8fafc" stroke="#800000" stroke-width="9"/><path d="M455.0 286.0L455.0 280.0" stroke="#011826" stroke-width="3"/><path d="M473.0 290.8L476.0 285.6" stroke="#011826" stroke-width="3"/><path d="M486.2 304.0L491.4 301.0" stroke="#011826" stroke-width="3"/><path d="M491.0 322.0L497.0 322.0" stroke="#011826" stroke-width="3"/><path d="M486.2 340.0L491.4 343.0" stroke="#011826" stroke-width="3"/><path d="M473.0 353.2L476.0 358.4" stroke="#011826" stroke-width="3"/><path d="M455.0 358.0L455.0 364.0" stroke="#011826" stroke-width="3"/><path d="M437.0 353.2L434.0 358.4" stroke="#011826" stroke-width="3"/><path d="M423.8 340.0L418.6 343.0" stroke="#011826" stroke-width="3"/><path d="M419.0 322.0L413.0 322.0" stroke="#011826" stroke-width="3"/><path d="M423.8 304.0L418.6 301.0" stroke="#011826" stroke-width="3"/><path d="M437.0 290.8L434.0 285.6" stroke="#011826" stroke-width="3"/><path d="M455 322L452.3 298.2" stroke="#011826" stroke-width="7" stroke-linecap="round"/><path d="M455 322L419.8 314.5" stroke="#011826" stroke-width="4" stroke-linecap="round"/>
+      </svg>
+    </div>
+
+    <!-- Écran de fin (affiché par ending.ts) -->
+    <div id="ending" hidden>
+      <p class="ending-date">Vendredi 13 mars 2026 - 23:47</p>
+      <p class="ending-title">Train 8847. En partance.</p>
+      <p class="ending-sub">Voiture 6. Place 42.</p>
+      <button id="restart" type="button">Revenir au quai</button>
     </div>
 
     <script type="module" src="/src/main.ts"></script>

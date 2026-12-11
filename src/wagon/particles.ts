@@ -1,10 +1,11 @@
+// src/wagon/particles.ts
 import { DynamicTexture, Mesh, ParticleSystem, Vector3 } from "@babylonjs/core";
 import { PARTICLES, RAILS, WAGON } from "./config.ts";
 import { scene } from "./base.ts";
 import { wagonRoot } from "./wagon.ts";
 
 // Configurations
-const { DEPTH } = WAGON;
+const { BOGIE_OFFSET } = WAGON;
 const { GAUGE } = RAILS;
 const { TEXTURE_SIZE, EMITTER_Y, SPARKS, DUST } = PARTICLES;
 
@@ -24,7 +25,7 @@ particlesTexture.update();
 function createEmitter(name: string,side:number):Mesh {
     const emitter    = new Mesh(name, scene);
     emitter.parent   = wagonRoot;
-    emitter.position = new Vector3(side * GAUGE, EMITTER_Y, -DEPTH / 2);
+    emitter.position = new Vector3(side * GAUGE, EMITTER_Y + 0.08, -BOGIE_OFFSET); // Contact roue / rail
     return emitter;
 }
 // Étincelles
@@ -97,6 +98,12 @@ for (const side of [-1, 1]) { // Rail gauche / rail droit
 }
 
 /* CONTRÔLES */
+// Intensité de la gerbe d'étincelles (particules par seconde)
+export function setSparkRate(rate:number):void {
+    for (const system of systems) {
+        if( system.name.startsWith("particles.sparks") ) system.emitRate = rate;
+    }
+}
 export function startParticles(): void {
     for (const system of systems) {
         if( !system.isStarted() ) system.start();

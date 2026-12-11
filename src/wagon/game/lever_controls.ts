@@ -1,47 +1,42 @@
-import { leverRoot, toggleLever } from "../lever.ts";
-import { playerRoot } from "../player.ts";
-import { hooksRenderLoop } from "../controls/refresh.ts";
-import { Color3, type Mesh } from "@babylonjs/core";
-import { hooksMouseClick } from "../controls/mouse.ts";
-import { highlightLayer, scene } from "../base.ts";
+// src/wagon/game/lever_controls.ts
 import { LEVER } from "../config.ts";
+import { hooksRenderLoop } from "../controls/refresh.ts";
+import { leverHitbox, leverPulled, leverVisuals, openLeverGuard, pullLever } from "../lever.ts";
+import { playerOnBoard } from "../player.ts";
+import { leverReady, missingClues } from "../inquiry.ts";
+import { think } from "../narrative.ts";
+import { playGate, playLeverClunk, playMetalHit } from "../audio.ts";
+import { departTrain } from "./wagon_onRails.ts";
 
-if( leverRoot && playerRoot ) {
-    // Variables
-    const leverMeshes  = leverRoot.getChildMeshes() as Mesh[];
-    let isLeverHovered = false;
-    // Hooks
-    hooksRenderLoop.set('lever.playerInZone', checkPlayerInLeverZone);
-    hooksMouseClick.set('lever.click', clickLever);
-    // Helpers
-    function checkPlayerInLeverZone() {
-        let hovered = false;
-        if(isPlayerInLeverZone()) {
-            const engine = scene.getEngine();
-            const pick   = scene.pick(
-                engine.getRenderWidth() / 2,
-                engine.getRenderHeight() / 2,
-                (mesh) => leverMeshes.includes(mesh as Mesh)
-            );
-            hovered = !!pick?.hit;
+/*
+    Le levier d'arrêt d'urgence, vu comme un objet à actionner (touche E, ou clic).
+    La visée est gérée avec les autres objets par interactions.ts.
+    Il reste plombé tant que l'enquête est insuffisante : on est alors prévenu de ce qui manque.
+*/
+
+let warning = 0; // Durée restante de l'explication « il manque… » (s)
+hooksRenderLoop.set("lever.state", (dt:number) => {
+    warning -= dt;
+    if( leverReady() ) openLeverGuard();
+});
+
+export const leverItem = {
+    hitbox   : leverHitbox,
+    visuals  : leverVisuals,
+    reach    : LEVER.REACH,
+    label    : () => leverReady() ? "E : actionner l'arrêt d'urgence"
+        : warning > 0 ? `Il manque ${missingClues()}` : "Levier plombé - E : examiner",
+    available: () => !leverPulled && playerOnBoard,
+    use      : () => {
+        if( !leverReady() ) {
+            warning = 6;
+            playMetalHit(0.35); // La cage résiste
+            think("sealed");
+            return;
         }
-        // Changement ou non de l'état de surbrillance
-        if (hovered !== isLeverHovered) {
-            isLeverHovered = hovered;
-            leverMeshes.forEach((mesh) => hovered
-                ? highlightLayer.addMesh(mesh, Color3.Yellow())
-                : highlightLayer.removeMesh(mesh));
-        }
-    }
-    function isPlayerInLeverZone(): boolean {
-        const player = playerRoot.getAbsolutePosition();
-        const lever  = leverRoot.getAbsolutePosition();
-        const dx = player.x - lever.x;
-        const dz = player.z - lever.z;
-        return dx * dx + dz * dz <= LEVER.ZONE_RADIUS * LEVER.ZONE_RADIUS; // pas de racine carrée
-    }
-    function clickLever():void {
-        if( !isLeverHovered ) return;
-        toggleLever();
-    }
-}
+        pullLever();
+        playLeverClunk();
+        playGate();
+        departTrain();
+    },
+};

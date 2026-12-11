@@ -26,7 +26,8 @@ import type { AbstractMesh, Light } from "@babylonjs/core";
       La partie commence sur le quai : un objet qui n'est pas rangé (wagon, levier, rails…)
       y est donc éclairé normalement, sans que son module ait à connaître les zones.
 
-    Bilan par surface (lumières calculées) : quai 7, hall 6, dépôt 4, arrivée 4, tunnel 3 → ≤ 8.
+    Bilan par surface (lumières calculées) : quai 7, hall 6, dépôt 4, arrivée 4, tunnel 3, wagon 4,
+    mains 8, rames garées 8 → toujours ≤ 8.
 
     ⚠ Babylon considère une liste includedOnlyMeshes VIDE comme « tous les meshes » :
     une lumière locale doit avoir au moins un mesh dans ses zones (sinon un avertissement s'affiche).
@@ -38,6 +39,7 @@ export type ZoneName =
     | "depot"      // Dépôt technique
     | "tunnel"     // Tunnel de service
     | "arrival"    // Salle des consignes souterraine
+    | "wagon"      // Voiture 6 et mains du joueur (plafonnier du wagon)
     | "exterieur"; // Abords (ballast, massif) : seulement la lune et l'ambiance
 
 // Zones de chaque mesh rangé (un mesh peut appartenir à plusieurs zones, ex. à une jonction)
@@ -109,7 +111,7 @@ export function restrictLightToZones(light:Light, zones:readonly ZoneName[], lig
         light.excludedMeshes = list;
     } else {
         if( list.length === 0 ) {
-            console.warn(`zones.ts : aucune surface dans [${zones.join(", ")}] — « ${light.name} » éclairerait toute la scène.`);
+            console.warn(`zones.ts : aucune surface dans [${zones.join(", ")}] - « ${light.name} » éclairerait toute la scène.`);
         }
         light.includedOnlyMeshes = list;
     }

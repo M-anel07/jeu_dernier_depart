@@ -1,7 +1,7 @@
 // src/wagon/station.ts
 import { type AbstractMesh, Mesh, MeshBuilder, StandardMaterial, TransformNode, Vector2, Vector3, Vector4 } from "@babylonjs/core";
 import { scene } from "./base.ts";
-import { PALETTE, STATION } from "./config.ts";
+import { HALT, PALETTE, STATION } from "./config.ts";
 import { MATERIALS, TILE } from "./materials.ts";
 import { createSign, type SignOptions } from "./signage.ts";
 import { TRACK_LENGTH, findTrackT, lateralOf, trackPoint, trackTangent } from "./track.ts";
@@ -174,8 +174,19 @@ tiledBox("quai.endWall",  v3(E, H, PLATFORM.Z_START - 0.4), v3(B, H + 1.1, PLATF
 // Mur de soutènement de l'autre côté des voies (ferme la perspective à gauche)
 tiledBox("quai.westWall", v3(-7.4, 0, PLATFORM.Z_START - 10), v3(-7, 3, HALL.Z_START), MATERIALS.concreteDark, TILE.CONCRETE);
 
-// Barrières invisibles : on ne peut pas tomber sur la voie (on montera dans le train avec une touche)
-barrier("quai.barrier.edge", v3(E - 0.1, H, PLATFORM.Z_START), v3(E, H + 3, HALL.Z_END));
+// Le bord du quai est LIBRE jusqu'à la zone de la rame : on peut descendre sur les DEUX voies et
+// se hisser sur le quai avec Espace. Des murs invisibles (plus hauts qu'un saut) bornent la zone.
+const BLOCK = STATION.TRACK_BLOCK_Z;
+barrier("track.barrier.south", v3(-7, -0.5, PLATFORM.Z_START - 0.4), v3(E, H + 3, PLATFORM.Z_START));
+// Rame garée sur la voie voisine : on la contourne par le sud, on ne la traverse pas
+barrier("track.barrier.cars",  v3(-6.6, -0.5, -10), v3(-3, H + 3, 27.2));
+// Fin de la voie voisine, au pied du quai d'en face
+barrier("track.barrier.west",  v3(HALL.X_MIN, -0.5, HALL.Z_START - 0.3), v3(-E, H + 3, HALL.Z_START));
+// Barrage devant la rame (portail gris de barricade.ts et barriere.glb), bord du quai fermé au-delà
+barrier("track.barrier.gate",  v3(-E, -0.5, BLOCK - 0.15), v3(E, H + 3, BLOCK + 0.15));
+barrier("quai.barrier.train",  v3(E - 0.1, 0, BLOCK - 0.15), v3(E, H + 3, HALL.Z_END));
+// Passage du train dans le pignon nord : on ne sort pas de la halle à pied
+barrier("quai.barrier.north",  v3(E, H, HALL.Z_END - 0.3), v3(HALL.TRACK_OPENING_W / 2 + 0.1, H + 3, HALL.Z_END));
 barrier("quai.barrier.end",  v3(E, H, PLATFORM.Z_START - 0.4), v3(B, H + 3, PLATFORM.Z_START));
 
 // Écran d'information du quai, suspendu à une potence
@@ -284,7 +295,7 @@ purlinModel.isVisible = false; // Le modèle sert uniquement de source aux insta
 
 /* Verrière du pignon nord : demi-disque de verre + montants et traverses.
    Ses matériaux ignorent le brouillard : on la voit luire au bout de la perspective dès le quai.
-   (Les vitres brisées et le panneau « 8847 — VOIE FERMÉE » seront ajoutés à l'étape 5.) */
+   (Les vitres brisées et le panneau « 8847 - VOIE FERMÉE » sont ajoutés par environment.ts.) */
 export const verriereRoot = new TransformNode("hall.verriere", scene);
 verriereRoot.position.set(CX, CY, HALL.Z_END + 0.2);
 // CreateDisc avec arc = 0.5 : angles de 0 à π → demi-disque supérieur
@@ -348,6 +359,16 @@ wallWithHole("depot.wall.west", "x", DEPOT.X_MIN - 0.4, DEPOT.X_MIN, DEPOT.Z_MIN
 wallWithHole("depot.wall.east", "x", DEPOT.X_MAX, DEPOT.X_MAX + 0.4, DEPOT.Z_MIN, DEPOT.Z_MAX, 0, DEPOT.HEIGHT,
     depotOutZ - DEPOT.OPENING_W / 2, depotOutZ + DEPOT.OPENING_W / 2, 0, DEPOT.OPENING_H, MATERIALS.steel, TILE.STEEL);
 tiledBox("depot.roof", v3(DEPOT.X_MIN - 0.4, DEPOT.HEIGHT, DEPOT.Z_MIN - 0.4), v3(DEPOT.X_MAX + 0.4, DEPOT.HEIGHT + 0.3, DEPOT.Z_MAX + 0.4), MATERIALS.steel, TILE.STEEL);
+
+// Petit quai de la halte, au sud de la voie, à la hauteur du plancher du wagon
+const HQ = HALT.PLATFORM;
+const HY = PLATFORM.HEIGHT;
+tiledBox("depot.quai", v3(HQ.X_MIN, 0, DEPOT.Z_MIN), v3(HQ.X_MAX, HY, HQ.EDGE_Z), MATERIALS.concrete, TILE.CONCRETE);
+tiledBox("depot.quai.edge", v3(HQ.X_MIN, HY, HQ.EDGE_Z - 0.45), v3(HQ.X_MAX, HY + 0.012, HQ.EDGE_Z), MATERIALS.edgeWhite, 1, false);
+// Barrières invisibles sur les trois côtés ouverts
+barrier("depot.barrier.edge", v3(HQ.X_MIN, HY, HQ.EDGE_Z - 0.1), v3(HQ.X_MAX, HY + 3, HQ.EDGE_Z));
+barrier("depot.barrier.west", v3(HQ.X_MIN - 0.1, HY, DEPOT.Z_MIN), v3(HQ.X_MIN, HY + 3, HQ.EDGE_Z));
+barrier("depot.barrier.east", v3(HQ.X_MAX, HY, DEPOT.Z_MIN), v3(HQ.X_MAX + 0.1, HY + 3, HQ.EDGE_Z));
 
 /* ========================================================================== */
 /* 5. TUNNEL DE SERVICE (coque extrudée le long du tracé)                      */
@@ -489,6 +510,8 @@ const aEnd = trackPoint(tTunnelEnd);
 tiledBox("arrival.trackbed", v3(ARRIVAL.X_MIN, AY - 0.8, ARRIVAL.Z_MIN), v3(ARRIVAL.X_MAX, AY + TUNNEL.FLOOR_Y, ARRIVAL.Z_MAX), MATERIALS.ballast, TILE.BALLAST);
 tiledBox("arrival.quai", v3(ARRIVAL.EDGE_X, AY + TUNNEL.FLOOR_Y, ARRIVAL.Z_MIN), v3(ARRIVAL.X_MAX, AY + H, ARRIVAL.Z_MAX), MATERIALS.concrete, TILE.CONCRETE);
 tiledBox("arrival.quai.edge", v3(ARRIVAL.EDGE_X, AY + H, ARRIVAL.Z_MIN), v3(ARRIVAL.EDGE_X + 0.45, AY + H + 0.012, ARRIVAL.Z_MAX), MATERIALS.edgeWhite, 1, false);
+// Barrière invisible au bord du quai d'arrivée (on ne descend pas sur la voie)
+barrier("arrival.barrier.edge", v3(ARRIVAL.EDGE_X - 0.1, AY + H, ARRIVAL.Z_MIN), v3(ARRIVAL.EDGE_X, AY + H + 3, ARRIVAL.Z_MAX));
 // Murs, mur nord percé pour le tunnel, plafond
 const aTop = AY + ARRIVAL.HEIGHT;
 tiledBox("arrival.wall.west",  v3(ARRIVAL.X_MIN - 0.4, AY - 0.8, ARRIVAL.Z_MIN), v3(ARRIVAL.X_MIN, aTop, ARRIVAL.Z_MAX), MATERIALS.concreteDark, TILE.CONCRETE);

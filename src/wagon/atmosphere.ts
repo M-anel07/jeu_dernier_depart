@@ -6,11 +6,13 @@ import {
 import { scene, light } from "./base.ts";
 import { ATMOSPHERE } from "./config.ts";
 import { seededRandom } from "./materials.ts";
+import { hooksRenderLoop } from "./controls/refresh.ts";
+import { mood } from "./night.ts";
 
 /*
-    Ambiance nocturne de la gare fermée : ciel étoilé voilé par la ville, lune basse
-    (en haut à gauche au départ), lumière ambiante douce, brouillard exponentiel et
-    post-traitement « caméra de nuit » adouci (on doit lire la gare, pas deviner un écran noir).
+    Ambiance de la gare, de nuit du début à la fin : ciel étoilé voilé par la ville, lune basse
+    (en haut à gauche au départ), lumière ambiante généreuse, brouillard exponentiel léger et
+    post-traitement « caméra de nuit » adouci : on doit lire la gare, pas deviner un écran noir.
 */
 
 // Configurations
@@ -57,7 +59,46 @@ for (let i = 0; i < STAR_COUNT; i++) {
     skyCtx.fillStyle   = rand() < 0.15 ? "#c7d2fe" : "#f1f5f9"; // Quelques étoiles bleutées
     skyCtx.fillRect(rand() * SKY_W, y, rand() < 0.06 ? 2 : 1, 1);
 }
+/* Détails du ciel. Le bord gauche et le bord droit de l'image se rejoignent derrière le dôme :
+   chaque tache est dessinée trois fois (x − largeur, x, x + largeur) pour éviter toute couture. */
+function cloudSpot(x:number, y:number, rx:number, ry:number, rgb:string, alpha:number):void {
+    for (const shift of [-SKY_W, 0, SKY_W]) {
+        skyCtx.save();
+        skyCtx.translate(x + shift, y);
+        skyCtx.scale(rx, ry); // Un disque dégradé étiré devient une masse allongée
+        const g = skyCtx.createRadialGradient(0, 0, 0, 0, 0, 1);
+        g.addColorStop(0, `rgba(${rgb}, ${alpha})`);
+        g.addColorStop(1, `rgba(${rgb}, 0)`);
+        skyCtx.fillStyle = g;
+        skyCtx.fillRect(-1, -1, 2, 2);
+        skyCtx.restore();
+    }
+}
 skyCtx.globalAlpha = 1;
+// Voie lactée très pâle : une bande oblique de petites taches
+for (let i = 0; i < 70; i++) {
+    const x = rand() * SKY_W;
+    const y = SKY_H * (0.17 + 0.09 * Math.sin((x / SKY_W) * Math.PI * 2)) + (rand() - 0.5) * 60;
+    cloudSpot(x, y, 40 + rand() * 80, 12 + rand() * 24, "148, 170, 214", 0.05);
+}
+// Lueur chaude de la ville au ras de l'horizon (des réverbères, pas un incendie)
+for (let i = 0; i < 14; i++) {
+    cloudSpot(rand() * SKY_W, SKY_H * 0.5, 90 + rand() * 170, 30 + rand() * 40, "198, 142, 74", 0.1 + rand() * 0.08);
+}
+// Nuages de nuit : longues bandes sombres, puis un liseré clair sur leur dessus (lune)
+for (let i = 0; i < 46; i++) {
+    const x = rand() * SKY_W, y = SKY_H * (0.27 + rand() * 0.18);
+    const rx = 70 + rand() * 190, ry = 8 + rand() * 18;
+    cloudSpot(x, y - ry * 0.5, rx * 0.8, ry * 0.6, "120, 142, 180", 0.12);
+    cloudSpot(x, y, rx, ry, "9, 14, 28", 0.55);
+}
+// Quelques étoiles plus brillantes, avec un petit halo
+for (let i = 0; i < 18; i++) {
+    const x = rand() * SKY_W, y = SKY_H * (0.2 + rand() * 0.2); // Loin du zénith, qui les étirerait
+    cloudSpot(x, y, 6, 6, "199, 210, 254", 0.35);
+    skyCtx.fillStyle = "#f8fafc";
+    skyCtx.fillRect(x, y, 2, 2);
+}
 // update(false) : on n'inverse PAS l'image. Sur la sphère de Babylon, le pôle haut a v = 0,
 // qui correspond à la première ligne envoyée au GPU : le haut du canvas (zénith) arrive bien en haut.
 // (Avec l'inversion par défaut, le ciel était à l'envers : le dégradé de l'horizon au zénith.)
@@ -79,7 +120,7 @@ sky.isPickable       = false;
 /* ========================================================================== */
 // Lumière directionnelle froide (l'export garde le nom `sun` pour la compatibilité des autres modules)
 export const sun = new DirectionalLight("atmosphere.moon", SUN_DIR, scene);
-sun.diffuse   = SUN_COLOR;
+sun.diffuse   = SUN_COLOR.clone();
 sun.specular  = SUN_COLOR.scale(0.5);
 sun.intensity = SUN_INTENSITY;
 
@@ -138,8 +179,8 @@ sunDisk.isPickable       = false;
 /* ========================================================================== */
 // Bleu froid venant du ciel, bleu-gris sombre venant du sol : toute la géométrie reste lisible
 // dans l'ombre (murs, quai, sol), sans casser l'ambiance nocturne.
-light.diffuse     = AMBIENT_SKY;
-light.groundColor = AMBIENT_GROUND;
+light.diffuse     = AMBIENT_SKY.clone();
+light.groundColor = AMBIENT_GROUND.clone();
 light.specular    = AMBIENT_GROUND;   // Quasiment pas de reflets dus à l'ambiance
 light.intensity   = AMBIENT_INTENSITY;
 
@@ -188,3 +229,13 @@ pipeline.grain.animated       = true;
 pipeline.chromaticAberrationEnabled            = true;
 pipeline.chromaticAberration.aberrationAmount  = ABERRATION;
 pipeline.chromaticAberration.radialIntensity   = 0.8;
+
+/* ========================================================================== */
+/* COUPURE DE COURANT ET ÉCLAIR (néon qui claque, voir jumpscare.ts)           */
+/* ========================================================================== */
+hooksRenderLoop.set("atmosphere.mood", () => {
+    sun.intensity = SUN_INTENSITY * mood.power;
+    // Pendant une coupure, il reste 20 % d'ambiance : on n'est jamais complètement aveugle
+    light.intensity = AMBIENT_INTENSITY * (0.2 + 0.8 * mood.power);
+    pipeline.imageProcessing.exposure = EXPOSURE * mood.flash;
+});

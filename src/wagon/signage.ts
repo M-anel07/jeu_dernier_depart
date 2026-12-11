@@ -1,5 +1,5 @@
 // src/wagon/signage.ts
-import { Color3, DynamicTexture, Mesh, MeshBuilder, StandardMaterial, Vector4 } from "@babylonjs/core";
+import { Color3, DynamicTexture, Material, Mesh, MeshBuilder, StandardMaterial, Vector4 } from "@babylonjs/core";
 import { scene } from "./base.ts";
 import { LIGHTS, PALETTE } from "./config.ts";
 
@@ -31,6 +31,9 @@ export interface SignOptions {
     doubleSided?: boolean;    // Lisible des deux côtés (écran suspendu)
     resolution?: number;      // Pixels par mètre
     padding?   : number;      // Marge intérieure (fraction de la hauteur)
+    // Dessin libre ajouté après le texte (ratures, taches…) : reçoit le canvas et sa taille en pixels
+    decorate?  : (ctx:CanvasRenderingContext2D, width:number, height:number) => void;
+    cutout?    : boolean;     // true : les pixels effacés par decorate (trous, déchirures) sont transparents
 }
 
 const DEFAULT_FONT = `"Segoe UI", "Helvetica Neue", Arial, sans-serif`;
@@ -58,7 +61,7 @@ export function createSign(name:string, options:SignOptions):Mesh {
     const pxW     = Math.min(4096, Math.round(options.width * res));
     const pxH     = Math.min(4096, Math.round(options.height * res));
     const texture = new DynamicTexture(`${name}.texture`, { width:pxW, height:pxH }, scene, true);
-    texture.hasAlpha = options.background === "transparent";
+    texture.hasAlpha = options.background === "transparent" || !!options.cutout;
     const ctx     = texture.getContext() as unknown as CanvasRenderingContext2D;
 
     // Fond
@@ -95,6 +98,7 @@ export function createSign(name:string, options:SignOptions):Mesh {
         ctx.fillText(r.text, x, y + r.px * 0.1);
         y += r.px * 1.2;
     }
+    options.decorate?.(ctx, pxW, pxH);
     texture.update();
 
     // Plan : par défaut, sa face visible regarde vers -Z.
@@ -126,6 +130,12 @@ export function createSign(name:string, options:SignOptions):Mesh {
     if( texture.hasAlpha ) {
         material.diffuseTexture  = texture;
         material.useAlphaFromDiffuseTexture = true;
+    }
+    if( options.cutout ) {
+        // Découpe franche : un pixel est soit dessiné, soit absent (pas de tri de transparence).
+        // Le test porte sur la transparence finale : elle doit donc être lue dans la texture.
+        material.useAlphaFromDiffuseTexture = true;
+        material.transparencyMode = Material.MATERIAL_ALPHATEST;
     }
     plane.material = material;
     return plane;

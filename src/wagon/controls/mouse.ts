@@ -15,6 +15,35 @@ export const hooksMouseMove:Map<string, (event:PointerEvent) => void> = new Map(
 // Hooks sur les clics de la souris
 export const hooksMouseClick:Map<string, () => void> = new Map();
 
+/* PAUSE
+   La partie n'est en pause que si la souris est libérée EN DEHORS d'un jump scare. Si le joueur
+   perd la capture pendant ou juste après une frayeur (Échap par réflexe…), aucun écran
+   n'apparaît et le jeu continue en direct : un simple clic reprend la souris. */
+let paused      = true; // true tant que la partie n'a pas commencé
+let ended       = false; // true : la fin est atteinte, plus rien ne bouge
+let shieldUntil = 0;    // Instant (ms) jusqu'auquel la pause est interdite
+
+export function shieldPause(seconds:number):void {
+    shieldUntil = Math.max(shieldUntil, performance.now() + seconds * 1000);
+}
+// La partie est-elle en cours (à utiliser à la place de isPointerLocked pour le jeu) ?
+export function isPlaying():boolean {
+    return !paused && !ended;
+}
+export function isEnded():boolean {
+    return ended;
+}
+// Fige la partie et libère la souris (sans afficher l'écran de pause)
+export function endGame():void {
+    ended = true;
+    document.exitPointerLock();
+}
+// Ce gestionnaire est le premier enregistré : le HUD et l'audio lisent l'état à jour
+document.addEventListener("pointerlockchange", () => {
+    if( isPointerLocked() ) paused = false;
+    else if( performance.now() > shieldUntil ) paused = true;
+});
+
 // Chargement du canvas
 const canvas = scene.getEngine().getRenderingCanvas()!;
 
@@ -24,7 +53,7 @@ export function isPointerLocked():boolean {
 }
 // Demande la capture de la souris (appelé par un clic sur le canvas ou sur l'écran d'accueil)
 export function lockPointer():void {
-    if( isPointerLocked() ) return;
+    if( isPointerLocked() || ended ) return;
     // Selon le navigateur, requestPointerLock() renvoie une promesse ou rien. Si le joueur vient
     // d'appuyer sur Échap, le navigateur refuse la capture pendant ~1 s : on ignore ce refus.
     Promise.resolve(canvas.requestPointerLock()).catch(() => {});

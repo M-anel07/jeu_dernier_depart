@@ -1,34 +1,95 @@
+// src/wagon/game/wagon_onRails.ts
 import { hooksRenderLoop } from "../controls/refresh.ts";
-import { playerOnBoard, setOutBoard } from "../player.ts";
-import { startParticles, stopParticles } from "../particles.ts";
-import { TRACK_PATH, WAGON } from "../config.ts";
-import { wagonRoot } from "../wagon.ts";
-import { Path3D } from "@babylonjs/core";
-import { openChest } from "../chest.ts";
+import { isPlaying } from "../controls/mouse.ts";
+import { HALT, WAGON } from "../config.ts";
+import { placeWagon } from "../wagon.ts";
+import { findTrackT, TRACK_LENGTH } from "../track.ts";
+import { setSparkRate, startParticles, stopParticles } from "../particles.ts";
+import { playBrake, playRailClack, setRumble } from "../audio.ts";
 
 /*
-    Faire avancer le wagon le long des rails, de manière progressive.
- */
+    Mouvement du train le long du tracé.
 
-const track       = new Path3D(TRACK_PATH); // On crée un objet Path3D à partir du chemin des rails pour pouvoir calculer la position du wagon le long de ce chemin
-const trackLength = track.length(); // On calcule la longueur totale du chemin des rails pour pouvoir calculer la progression du wagon le long de ce chemin
+    États : idle (à quai) → departing (la grille s'ouvre) → moving → halted (halte au dépôt)
+    → departing → moving → arrived.
+    On raisonne en DISTANCE parcourue (mètres) : la vitesse accélère progressivement, puis
+    suit v = √(2 · freinage · distance restante) pour s'arrêter exactement au butoir.
+*/
 
-let wagonProgression = 0; // On initialise la progression du wagon le long du chemin des rails à 0 (début du chemin)
-hooksRenderLoop.set('wagon.move', (dt:number) => { // On ajoute une fonction à la boucle de rendu pour faire avancer le wagon le long du chemin des rails
-    if( !playerOnBoard ) { // On vérifie si le joueur est à bord du wagon, si ce n'est pas le cas, on arrête les particules et on ne fait pas avancer le wagon
-        stopParticles();
-        return;
+export type TrainState = "idle" | "departing" | "moving" | "halted" | "arrived";
+export const train = {
+    state   : "idle" as TrainState,
+    distance: WAGON.START_DISTANCE, // Position du centre de la voiture (m)
+    speed   : 0,                    // m/s
+};
+const END_DISTANCE = TRACK_LENGTH - WAGON.LENGTH / 2 - 0.5; // Le nez s'arrête avant le butoir
+const HALT_DISTANCE = findTrackT(p => p.x >= HALT.TRACK_X) * TRACK_LENGTH;
+const JOINT = 9; // Un joint de rail tous les 9 m (bruit « ta-tac »)
+
+let delay = 0;
+let halted = false;    // La halte a-t-elle déjà eu lieu ?
+let waited = 0;        // Temps passé à bord pendant la halte
+let gotOff = false;    // Le joueur est-il descendu au dépôt ?
+let nextJoint = train.distance + JOINT;
+
+export function departTrain():void {
+    if( train.state !== "idle" ) return;
+    train.state = "departing";
+    delay = WAGON.DEPART_DELAY;
+}
+
+// Repartir de la halte (touche R, retour à bord, ou attente trop longue)
+export function leaveHalt(seconds = 1):void {
+    if( train.state !== "halted" ) return;
+    train.state = "departing";
+    delay = seconds;
+}
+// Le joueur est descendu pendant la halte : il n'y a alors plus de départ automatique
+export function notifyGotOff():void {
+    gotOff = true;
+}
+export function hasGotOff():boolean {
+    return gotOff;
+}
+
+hooksRenderLoop.set('wagon.move', (dt:number) => {
+    if( !isPlaying() ) return; // En pause, le train attend
+    if( train.state === "departing" ) {
+        delay -= dt;
+        if( delay <= 0 ) {
+            train.state = "moving";
+            startParticles();
+        }
     }
-    startParticles();
+    if( train.state === "halted" && !gotOff ) {
+        waited += dt;
+        if( waited > HALT.AUTO_DEPART ) leaveHalt(); // Rien ne bloque la partie
+    }
+    if( train.state !== "moving" ) return;
 
-    wagonProgression = Math.min(wagonProgression + (WAGON.SPEED * dt) / trackLength, 1); // On calcule le pourcentage de progression du wagon
+    const target    = halted ? END_DISTANCE : HALT_DISTANCE; // Prochain point d'arrêt
+    const remaining = target - train.distance;
+    train.speed = Math.min(
+        train.speed + WAGON.ACCELERATION * dt,           // Accélération
+        WAGON.SPEED,                                     // Vitesse de croisière
+        Math.sqrt(2 * WAGON.BRAKING * remaining) + 0.3,  // Freinage avant le butoir
+    );
+    train.distance = Math.min(target, train.distance + train.speed * dt);
+    placeWagon(train.distance);
 
-    const pos = track.getPointAt(wagonProgression); // On calcule la position du wagon le long du chemin des rails en fonction de la progression du wagon le long de ce chemin
-    wagonRoot.position.copyFrom(pos); // On met à jour la position du wagon pour qu'il soit à la position calculée le long du chemin des rails
-    wagonRoot.lookAt(pos.add(track.getTangentAt(wagonProgression))); // On fait en sorte que le wagon regarde dans la direction du chemin des rails en calculant la tangente du chemin des rails à la position du wagon et en faisant en sorte que le wagon regarde dans cette direction
-
-    if(wagonProgression >= 1 ) {
-        setOutBoard();
-        openChest();
+    // Gerbe d'étincelles au démarrage, puis quelques-unes en roulant
+    setSparkRate(train.speed < WAGON.SPEED * 0.7 && train.distance < WAGON.START_DISTANCE + 30 ? 140 : 8);
+    setRumble(train.speed / WAGON.SPEED);
+    if( train.distance >= nextJoint ) {
+        nextJoint += JOINT;
+        playRailClack();
+    }
+    if( train.distance >= target ) {
+        train.state = halted ? "arrived" : "halted";
+        halted = true;
+        train.speed = 0;
+        stopParticles();
+        setRumble(0);
+        playBrake();
     }
 });
