@@ -249,7 +249,7 @@ Ce projet est un jeu d'exploration narratif 3D en **TypeScript (`.ts`)** sous **
 - **Secrets** : `.env` jamais commité ni copié dans `build/`.
 
 ### 5.3 Tâches restantes
-1. **Parcours complet joué de bout en bout** dans un navigateur (jamais fait en entier) : spawn, cloche, montée, billet, levier, halte et aiguillage, tunnel, consigne, fin. Vérifier surtout l'effondrement, l'ombre et la capture de la souris, que je n'ai pas vus à l'écran.
+1. ~~Parcours complet~~ : joué de bout en bout dans Chromium (Playwright, téléportations + E) le 12 décembre 2026 : spawn, preuves, cloche, montée, billet, levier, halte, aiguillage, rapport, post-it, photos, tunnel, consigne, billet final, ombre, écran final. Aucune erreur console, capture de la souris OK. Reste à vérifier à la main : fluidité de la marche réelle et de l'effondrement sur GPU réel.
 2. **Écouter toutes les voix** : cohérence avec le texte de repli (`gare_voie_fermee`, `gare_glitch`, annonces du train), niveau sonore, effet haut-parleur, balises d'expression bien rendues.
 3. **Vérifier les sons longs** : `neon_claque.mp3` est coupé à 2,5 s, `pas_quai.mp3` et `pas_rails.mp3` bouclent ; ajuster si le fichier a un autre rythme.
 4. **Compter les lumières par matériau** (≤ 8) après l'ajout du levier d'aiguillage, du mur de photos et des rames (zone `depot`).

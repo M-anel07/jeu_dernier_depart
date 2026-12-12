@@ -340,7 +340,8 @@ const items:Interactable[] = [
         hitbox   : hitbox("interactions.locker.hit", 1.2, LOCKER.POSITION.add(new Vector3(-0.2, 0.9, 0))),
         visuals  : [],
         label    : "E : prendre ce que contient la consigne",
-        available: () => !playerOnBoard && train.state === "arrived",
+        // Une fois le billet final lu, la consigne n'est plus proposée (sinon l'invite reste affichée pendant la fin)
+        available: () => !playerOnBoard && train.state === "arrived" && !lastTicketRead,
         use      : () => {
             lastTicketRead = true;
             holdDocument(LAST_TICKET);
