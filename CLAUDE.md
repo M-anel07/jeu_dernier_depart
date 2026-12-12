@@ -106,7 +106,7 @@ Ce projet est un jeu d'exploration narratif 3D en **TypeScript (`.ts`)** sous **
 
 ## 2 ter. Accueil, typographie, halte et embranchements
 
-- **Écran d'accueil / pause** (`index.html`, `style.css`, `hud.ts`) : **texte à gauche, image à droite** (SVG en aplats : voiture 6 à quai, cloche, horloge à 23:47). Texte réduit, touches grandes et lisibles dès l'apparition, avec les flèches directionnelles ; rappel discret des touches pendant les premières secondes en jeu. Palette `#011826`, `#F6B12D`, `#800000`, `#B5DBDD`. Échap met en pause, jamais pendant ni juste après un jump scare. Pas de police ni d'image externe.
+- **Accueil, contrôles et pause** (`index.html`, `style.css`, `hud.ts`) : un seul panneau `#intro` à trois vues (`data-view` : `cover`, `controls`, `pause`). L'accueil montre le titre, la mention `Train 8847 - Vendredi 13 mars - 23:47` et un seul bouton vers les contrôles, devant une scène SVG animée en CSS (un train qui traverse doucement l'écran, fenêtres tamisées, ville, rails) ; entrée en fondu et éléments qui montent l'un après l'autre. Les contrôles (déplacement ZQSD ou flèches, souris, Espace, E pour agir y compris sur le levier, I, Échap) s'affichent juste avant la partie, avec `Commencer` qui capture la souris et `Retour`. La pause (Échap) est minimale : `Pause`, `Reprendre`. Palette `#011826`, `#F6B12D`, `#800000`, `#B5DBDD`. `prefers-reduced-motion` : train à l'arrêt, aucune animation. Jamais d'accueil ni de pause pendant ou juste après un jump scare. Pas de police ni d'image externe.
 - **Typographie** : dans tous les textes affichés, tiret court `-` uniquement (jamais de tiret cadratin).
 - **Billet final** (`wear.ts`) : trous, déchirures, sang foncé, poussière et bords abîmés, texte lisible.
 - **Halte au dépôt technique** : le train s'arrête, le joueur peut descendre lire le rapport, le tableau et le post-it ; remonter relance le train, **R** repart sans descendre, départ automatique après 25 s à bord.
@@ -223,3 +223,37 @@ Ce projet est un jeu d'exploration narratif 3D en **TypeScript (`.ts`)** sous **
 - **Aiguillage utile** (`switches.ts`, `wagon_onRails.ts`) : au dépôt, le train ne repart vers le tunnel que si le levier d'aiguillage du petit quai de la halte est réglé (E ; tige animée, voyant ambre puis vert). Le levier est à quelques pas de la porte : aucun blocage définitif (on peut toujours descendre). `R` et le départ automatique attendent l'aiguillage. Les autres aiguillages de `rails.ts` (impasse, triage) restent décoratifs.
 - **Pensées** : trois pensées de plus (`switchHint`, `switch`, `photos`), avec leurs voix `pensee_switchhint`, `pensee_switch`, `pensee_photos` (script `npm run voix`).
 - **Fin dénudée** (`collapse.ts`, appelé par `ending.ts`) : après le billet final (`Arrivée : jamais.`) et l'écran `En partance.`, le décor à moins de 60 m s'effondre en cascade (tremblement, grondement, îlot de dalle sous les pieds, voile sombre sur les bords), puis l'ombre spectrale apparaît à 3,4 m et glisse jusqu'à 1,1 m, la vue se tourne doucement vers elle (première personne), le cœur s'emballe, le blanc envahit l'écran, puis l'écran final `Train 8847. En partance.` fige la partie. Pause interdite pendant toute la séquence ; le joueur est suspendu (`playerLock.suspended`), sans gravité ni replacement. Avec `prefers-reduced-motion` : pas de roulis.
+
+---
+
+## 5. État du projet, décisions prises et tâches restantes
+
+*(Mis à jour le 12 décembre 2026. `npx tsc --noEmit` et `npm run build` passent sans erreur ; le build tient dans `build/` avec des chemins relatifs.)*
+
+### 5.1 État : ce qui est en place
+- **Parcours complet** : quai à pied (indices, cloche, portes verrouillées), voiture 6 (billet, assise, levier plombé), halte au dépôt (rapport, tableau, post-it, mur de photos, aiguillage), tunnel (silhouette, tags), consigne n°42, billet final, fin dénudée puis `Train 8847. En partance.`.
+- **Barème** : rails `Curve3`/`Path3D` + extrusion avec embranchements, wagon et parenting, levier animé et grille, interactions par raycast (E), 24+ décorations sur 8 modèles instanciés, lumières (néons, phares, balise, spot), particules, verrière lointaine, 3 `.glb` animés (`horloge`, `barriere`, `cloche`).
+- **Son** : bruitages Web Audio pour la cloche, la porte, le levier et le sac ; voix et sons enregistrés (`public/audio` : 35 fichiers, `public/sons` : 5 fichiers) lus par `samples.ts`, un seul canal de voix, jamais de voix de synthèse du navigateur.
+- **UI** : accueil animé, contrôles avant la partie, pause minimale, sous-titres en bas de l'écran (repli seulement), sac (I), flash-backs, réticule.
+- **Outils** : `scripts/generer_voix.mjs` (`npm run voix`) génère les voix manquantes avec Fish Audio (modèle gratuit `s2.1-pro-free`) à partir de `.env` (ignoré par git).
+
+### 5.2 Décisions prises (à ne pas remettre en cause sans raison)
+- **E seul pour agir** : plus aucune action au clic souris, levier compris (le clic ne sert qu'à capturer la souris). Les écrans affichent « Agir, levier compris : E ».
+- **Pas de texte sur une voix enregistrée** : quand un MP3 est joué, aucun sous-titre (on ne connaît pas mot pour mot les fichiers `gare_*`, `train_*` et les cinq premières `pensee_*`). Le texte n'est qu'un repli.
+- **Glitch uniquement sur la voix** (`gare_glitch.mp3`) : aucun effet sur l'image.
+- **Zones bloquées** : `spawn.zone1`, `spawn.zone2`, `rails.zone3.*` ; le bord du quai est libre entre les deux.
+- **Aiguillage du dépôt utile, les autres décoratifs** : le train ne repart du dépôt que levier réglé ; aucun blocage définitif (on peut descendre).
+- **Fin dénudée** : tout le décor à moins de 60 m tombe, joueur suspendu (`playerLock.suspended`), ombre spectrale en face à face, blanc, écran final.
+- **Zone élargie = rames visibles en plus** (pas de zone supplémentaire à parcourir à pied).
+- **Voix générées avec balises** (`[soft]`, `[pause]`, `[long pause]`, `[whispering]`) ; les cinq premières voix et les annonces ne sont jamais régénérées.
+- **Secrets** : `.env` jamais commité ni copié dans `build/`.
+
+### 5.3 Tâches restantes
+1. **Parcours complet joué de bout en bout** dans un navigateur (jamais fait en entier) : spawn, cloche, montée, billet, levier, halte et aiguillage, tunnel, consigne, fin. Vérifier surtout l'effondrement, l'ombre et la capture de la souris, que je n'ai pas vus à l'écran.
+2. **Écouter toutes les voix** : cohérence avec le texte de repli (`gare_voie_fermee`, `gare_glitch`, annonces du train), niveau sonore, effet haut-parleur, balises d'expression bien rendues.
+3. **Vérifier les sons longs** : `neon_claque.mp3` est coupé à 2,5 s, `pas_quai.mp3` et `pas_rails.mp3` bouclent ; ajuster si le fichier a un autre rythme.
+4. **Compter les lumières par matériau** (≤ 8) après l'ajout du levier d'aiguillage, du mur de photos et des rames (zone `depot`).
+5. **Performance de la fin** : l'effondrement anime tous les meshes à moins de 60 m ; mesurer les images par seconde sur une machine modeste et réduire `RADIUS` si besoin.
+6. **Relecture des textes** : tirets courts uniquement, fil rouge (`8847`, `Voiture 6`, `Place 42`, `23:47`, 13 mars 2026, 8 novembre 2024) bien présent partout, rien qui dise la mort avant la fin.
+7. **Accessibilité** : tester `prefers-reduced-motion` sur l'accueil, les flash-backs et la fin ; tester une fenêtre étroite et basse pour l'écran des contrôles.
+8. **Nettoyage possible** : les modules `texture_sample.ts`, `texture_plus.ts`, `torch.ts`, `day_night_cycle.ts` et `door_player_collision.ts` ne sont pas importés par `main.ts` ; les supprimer ou les garder comme référence.
