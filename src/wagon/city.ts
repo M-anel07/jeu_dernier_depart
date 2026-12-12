@@ -115,9 +115,10 @@ function building(x:number, z:number, kind?:number):void {
     instance.scaling.y  = 0.8 + rand() * 0.45;
     instance.isPickable = false;
 }
-// Est : petites maisons juste derrière le quai, puis immeubles ; on s'arrête avant le dépôt
-for (let z = -56; z <= 18; z += 15) building(34, z, 2);
-for (let z = -56; z <= 92; z += 17) { building(46, z); building(63, z + 8); }
+// Est : petites maisons derrière le quai, puis immeubles ; on s'arrête avant le dépôt.
+// La bande x 11 → 33 derrière le quai reste libre : ce sont les tunnels et les salles (annex.ts)
+for (let z = -56; z <= 18; z += 15) building(43, z, 2);
+for (let z = -56; z <= 92; z += 17) { building(55, z); building(71, z + 8); }
 // Ouest, au-delà du triage
 for (let z = -60; z <= 150; z += 16) { building(-40, z); building(-58, z + 8); }
 // Sud (derrière le joueur au départ) et nord (derrière la verrière)
@@ -180,8 +181,7 @@ function street(x0:number, z0:number, x1:number, z1:number, step:number):void {
         instance.isPickable = false;
     }
 }
-street(17, -40, 17, 24, 13);    // Rue derrière le mur du quai
-street(40, -54, 40, 92, 14);
+street(36, -54, 36, 92, 14);    // Rue derrière les salles du quai
 street(-30, -46, -30, 140, 14); // Boulevard ouest
 street(-22, -50, 30, -50, 13);  // Sud
 
@@ -261,8 +261,7 @@ function grove(total:number, x0:number, x1:number, z0:number, z1:number, size = 
         instance.isPickable = false;
     }
 }
-grove(15,  12.5,  15,  -40,  26, 1.35); // Alignement derrière le mur du quai (cimes visibles)
-grove(14,  20,    28,  -40,  24, 1.2);
+grove(22,  33.5,  37,  -52,  24, 1.35); // Alignement derrière les salles du quai (cimes visibles)
 grove(13, -10.8,  -9,  -44,  28, 1.1);  // Entre les voies de garage, côté ouest
 grove(30, -34,   -24,  -48, 140, 1.2);  // Lisière ouest
 grove(14,  29,    36,   26,  96, 1.2);  // Entre la halle et la ville

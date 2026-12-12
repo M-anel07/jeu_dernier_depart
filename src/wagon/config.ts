@@ -106,11 +106,12 @@ export const TRACK_PATH = [
     new Vector3(66, 0, 118),  // Sortie du dépôt
     new Vector3(74, -0.15, 118), // Portail du tunnel : la voie y est orientée plein est (+X)…
     new Vector3(82, -0.6, 118),  // …car ses deux voisins ont le même z (tangente Catmull-Rom = (P+1 − P−1) / 2)
-    new Vector3(90, -1.7, 113),  // Le tunnel tourne vers le sud en descendant
-    new Vector3(96, -2.4, 104),  // Première courbe : la voie s'écarte vers l'est, la pente s'accentue
-    new Vector3(92, -3.2, 92),   // Deuxième courbe (en S) : retour vers l'ouest
-    new Vector3(96, -3.8, 80),   // Troisième courbe : nouveau virage serré dans le noir
-    new Vector3(93, -4, 68),     // La voie se redresse
+    new Vector3(92, -1.5, 114),  // Le tunnel plonge vers le sud
+    new Vector3(103, -2.1, 105), // Grande courbe vers l'est
+    new Vector3(100, -2.7, 92),  // Virage en S : retour vers l'ouest…
+    new Vector3(85, -3.3, 84),   // … très loin, jusqu'à x = 85
+    new Vector3(82, -3.7, 72),   // Nouvelle courbe serrée dans le noir
+    new Vector3(90, -4, 63),     // La voie se redresse
     new Vector3(94, -4, 57),     // Dernière ligne droite (alignée sur le quai d'arrivée : x = 94)
     new Vector3(94, -4, 27),  // Butoir de la salle des consignes (le wagon de 12 m y tient en entier)
 ];
@@ -391,7 +392,7 @@ export const TEXTURE_PLUS = {
 export const CONTROLS   = {
     // Clavier
     MOVE_SPEED       : 3.2,  // Vitesse de marche (m/s)
-    RUN_MULTIPLIER   : 1.7,  // Multiplicateur quand Maj est enfoncée
+    RUN_MULTIPLIER   : 2.1,  // Multiplicateur quand Maj est enfoncée (course)
     ACCELERATION     : 10,   // Réactivité : plus c'est grand, plus le personnage atteint vite sa vitesse cible
     GRAVITY          : 9.81, // Gravité appliquée au joueur (m/s²)
     JUMP_SPEED       : 3.6,  // Impulsion du saut (m/s) : hauteur = v² / (2 g) ≈ 0.66 m

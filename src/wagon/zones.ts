@@ -39,6 +39,9 @@ export type ZoneName =
     | "depot"      // Dépôt technique
     | "tunnel"     // Tunnel de service
     | "arrival"    // Salle des consignes souterraine
+    | "annex"      // Salle d'attente, objets trouvés et leurs tunnels (derrière le quai)
+    | "archive"    // Galerie et archives du terminus
+    | "memory"     // Décors des souvenirs en 3D (memories.ts)
     | "wagon"      // Voiture 6 et mains du joueur (plafonnier du wagon)
     | "exterieur"; // Abords (ballast, massif) : seulement la lune et l'ambiance
 

@@ -33,6 +33,10 @@ import "./wagon/wagon.ts";
 import "./wagon/rails.ts";
 import "./wagon/rames.ts";
 import "./wagon/tunnels.ts";    // Portails des tunnels de service au bout des embranchements
+import "./wagon/annex.ts";      // Salles et tunnels à pied (derrière le quai, archives du terminus)
+import "./wagon/arrival_decor.ts"; // Le terminus meublé
+import "./wagon/trains.ts";     // Voiture 5, viaduc et rames de passage
+import "./wagon/big_clock.ts";  // Grande horloge sous le panneau rouge
 import "./wagon/tension.ts";    // Tension progressive : bruits secs et apparitions furtives
 import "./wagon/environment.ts"; // 8 modèles de décorations, verrière brisée, panneau lointain
 import "./wagon/clues.ts";       // Textes du hall et du dépôt
@@ -63,7 +67,7 @@ import "./wagon/game/wagon_player_collision.ts"; // Importe locker.ts (consigne 
 import "./wagon/night_decor.ts";
 import "./wagon/wind.ts";
 // Objets à examiner, récit et frayeurs
-import "./wagon/flashback.ts";    // Souvenirs brefs sur les preuves clés (première personne)
+import "./wagon/flashback.ts";    // Souvenirs en 3D sur les preuves clés (memory_sets.ts)
 import "./wagon/narrative.ts";    // Pensées du voyageur au fil de la découverte
 import "./wagon/interactions.ts"; // Billet, valise, cloche, consigne (importe hands.ts)
 import "./wagon/jumpscare.ts";

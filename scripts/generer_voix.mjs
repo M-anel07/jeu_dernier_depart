@@ -43,6 +43,28 @@ const PROTEGEES = new Set([
 const ACTEURS = {
     voix_femme_freins  : "FISH_VOICE_ID_FEMME",
     voix_enfant_vitesse: "FISH_VOICE_ID_ENFANT",
+    souvenir_alerte    : "FISH_VOICE_ID_FEMME",
+    annonce_depart     : "FISH_VOICE_ID_FEMME",
+    annonce_depot      : "FISH_VOICE_ID_FEMME",
+    annonce_terminus   : "FISH_VOICE_ID_FEMME",
+    annonce_assis      : "FISH_VOICE_ID_FEMME",
+};
+// Jeu d'acteur : balise d'émotion placée en tête, réplique par réplique (contre le ton monotone)
+const EMOTIONS = {
+    arrive:"[out of breath, relieved]", mine:"[cheerful, hurried]", guide:"[curious]", quiet:"[surprised]",
+    barrier:"[puzzled]", steps:"[uneasy]", press:"[shocked]", memorial:"[sad, troubled]", time:"[nervous]",
+    announce:"[suspicious]", luggage:"[choked up]", memo:"[angry, indignant]", bell:"[startled, excited]",
+    rule:"[thoughtful]", train:"[worried]", locked:"[frustrated]", sealed:"[frustrated]", seat:"[surprised]",
+    ticket:"[shocked, breathless]", sit:"[dreamy, unsettled]", depot:"[grave]", report:"[angry]",
+    postit:"[bitter]", tunnel:"[scared]", terminus:"[anxious]", switchHint:"[urgent]", switch:"[relieved]",
+    photos:"[moved]", receipt:"[surprised, excited]", needReceipt:"[thoughtful]", key:"[excited]",
+    letter:"[moved, sad]", drawing:"[horrified]", switchLocked:"[frustrated]", lockerSealed:"[frustrated]",
+    shadow:"[scared]", knock:"[startled]", glimpse:"[scared]",
+    echoFreins:"[panicked, urgent]", echoVitesse:"[scared child, crying]",
+    memAccident:"[grave, shaken]", memAlerte:"[desperate, angry]", memSeat:"[calm, then uneasy]", memEquipe:"[bitter]",
+    finTout:"[panicked, breathing fast]", finRealise:"[crying, broken]", finAdieu:"[soft, resigned, sad]",
+    annDepart:"[cheerful station announcer]", annDepot:"[formal announcement, tense]",
+    annTerminus:"[formal announcement]", annSit:"[formal announcement, firm]",
 };
 // Pensées inquiètes ou très proches du voyageur : leur dernière phrase est chuchotée
 const INQUIETES = new Set([
@@ -83,8 +105,9 @@ function texteParle(pensee) {
 // Ajoute les balises d'expression : [soft] au début, [pause] entre les phrases, [long pause] après des
 // points de suspension, [whispering] devant la dernière phrase des pensées inquiètes
 function baliser(id, texte, nom) {
-    // Voix du passé (femme, enfant) : le texte tel quel, avec de simples pauses entre les phrases
-    if (ACTEURS[nom]) return texte.split(/(?<=[.!?])\s+/).filter(Boolean).join(" [pause] ");
+    const emotion = EMOTIONS[id] ? `${EMOTIONS[id]} ` : "";
+    // Autres personnages (femme, enfant, annonces) : émotion puis simples pauses entre les phrases
+    if (ACTEURS[nom]) return emotion + texte.split(/(?<=[.!?])\s+/).filter(Boolean).join(" [pause] ");
     const phrases = texte.split(/(?<=[.!?])\s+/).filter(Boolean);
     const dernier = phrases.length - 1;
     const morceaux = phrases.map((phrase, i) => {
@@ -93,9 +116,7 @@ function baliser(id, texte, nom) {
         if (i === dernier) return marque;
         return `${marque} ${phrase.endsWith("...") ? "[long pause]" : "[pause]"}`;
     });
-    // Une phrase chuchotée seule n'a pas besoin du ton doux en plus
-    const doux = phrases.length === 1 && INQUIETES.has(id) ? "" : "[soft] ";
-    return doux + morceaux.join(" ");
+    return emotion + morceaux.join(" ");
 }
 
 const attendre = (ms) => new Promise((ok) => setTimeout(ok, ms));

@@ -3,7 +3,7 @@ import { LEVER } from "../config.ts";
 import { hooksRenderLoop } from "../controls/refresh.ts";
 import { leverHitbox, leverPulled, leverVisuals, openLeverGuard, pullLever } from "../lever.ts";
 import { playerOnBoard } from "../player.ts";
-import { leverReady, missingClues } from "../inquiry.ts";
+import { hasClue, leverReady, missingClues } from "../inquiry.ts";
 import { think } from "../narrative.ts";
 import { playGate, playLeverClunk, playMetalHit } from "../audio.ts";
 import { departTrain } from "./wagon_onRails.ts";
@@ -31,7 +31,7 @@ export const leverItem = {
         if( !leverReady() ) {
             warning = 6;
             playMetalHit(0.35); // La cage résiste
-            think("sealed");
+            think(hasClue("recu") ? "sealed" : "needReceipt"); // Sans le reçu : on dit où aller
             return;
         }
         pullLever();

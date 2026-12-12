@@ -240,6 +240,19 @@ Ce projet est un jeu d'exploration narratif 3D en **TypeScript (`.ts`)** sous **
 - **Voix femme et enfant** : `voix_femme_freins` (défaut de freinage, voiture 6, rame 8847, pensée `echoFreins` à la lecture du rapport) et `voix_enfant_vitesse` (voiture 6, vitesse avant 23:47, pensée `echoVitesse` à pleine vitesse vers le tunnel). Générées par `npm run voix` avec `FISH_VOICE_ID_FEMME` et `FISH_VOICE_ID_ENFANT` (noms documentés dans `.env.example`, jamais de valeur ni de clé dans le dépôt). Sans fichier mp3, le sous-titre de repli s'affiche.
 - **Fin** (`collapse.ts`, `ending.ts`) : après `Arrivée : jamais.` et l'effondrement, la vue se tourne vers l'ombre qui se révèle : le voyageur au visage en sang, puis le regard descend sur ses jambes blessées, remonte, blanc. `body.finale` masque tous les rappels. Écran final : `Dernier départ`, `Train 8847. En partance.` et courts crédits sobres.
 
+## 2 duodecies. Salles, souvenirs en 3D et nouvelle fin (remplace les passages contraires ci-dessus)
+
+- **Salles** (`annex.ts`) : boucle de tunnels courbes derrière le quai (salle d'attente, objets trouvés) et archives au terminus ; `arrival_decor.ts` meuble la salle d'arrivée. La ville et ses arbres restent hors de la bande x 11 → 33.
+- **Trains et horloge** : voiture 5 attelée et convois sur un viaduc courbe (`trains.ts`), grande horloge sous le panneau rouge (`big_clock.ts`). Maj pour courir.
+- **Cloche** : le premier E montre la procédure de départ (la voix explique), le second sonne.
+- **Assise** : le train ne part (gare et dépôt) que le voyageur assis, qui le reste tant que la rame roule. Plus de départ automatique ni de touche R.
+- **Indices** : `lettre` et `cle` en plus ; levier : billet, reçu et deux preuves parmi journal, note, valise, lettre ; la consigne n°42 demande la clé des archives.
+- **Annonces** façon gare, dont l'arrêt exceptionnel au dépôt et le terminus Saint-Aubin-les-Forges.
+- **Souvenirs en vraie 3D** (`flashback.ts`, `memory_sets.ts`) : décors sous la gare filmés par une seconde caméra ; ils attendent que le document soit rangé et les voix terminées.
+- **Fin** (`finale.ts`, `collapse.ts` supprimé) : plus d'effondrement ; les souvenirs sont rejoués d'affilée, puis la voiture 6 après le choc, le mémorial, le blanc et l'écran final.
+- **Accueil** : scène SVG et police d'origine (pas de pixel art), grand titre centré, bouton `Départ` en relief, signaux, bougies et fleurs au premier plan.
+- **Jamais de `git commit` ni de `git push`** (demande explicite).
+
 ## 5. État du projet, décisions prises et tâches restantes
 
 *(Mis à jour le 12 décembre 2026. `npx tsc --noEmit` et `npm run build` passent sans erreur ; le build tient dans `build/` avec des chemins relatifs.)*

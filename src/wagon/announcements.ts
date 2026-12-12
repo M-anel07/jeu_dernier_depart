@@ -6,6 +6,9 @@ import { playerOnBoard, playerRoot } from "./player.ts";
 import { doorsUnlocked } from "./train_doors.ts";
 import { playGlitch } from "./audio.ts";
 import { playJingle, playVoice, voice, voiceBusy, type VoiceId, type VoiceKind } from "./samples.ts";
+import { textOf } from "./narrative.ts";
+import { flashbackActive } from "./flashback.ts";
+import { waitingForSeat } from "./game/wagon_onRails.ts";
 
 /*
     Annonces de gare : le jingle (public/sons/jingle_sncf.mp3), un sous-titre en bas de l'écran et
@@ -95,6 +98,7 @@ const WELCOME_AFTER = 12; // Secondes de jeu avant la première annonce
 let played = 0;
 let welcomed = false, released = false, closedSaid = false;
 let previous:TrainState = "idle";
+let seatAsked = false;
 
 hooksRenderLoop.set("announcements", (dt:number) => {
     if( !isPlaying() ) return;
@@ -120,9 +124,14 @@ hooksRenderLoop.set("announcements", (dt:number) => {
     }
     if( train.state !== previous ) {
         previous = train.state;
-        if( train.state === "departing" ) announce("Attention à la fermeture automatique des portes. Attention au départ.", "train_depart", "train");
-        if( train.state === "halted" )    announce("Arrêt au dépôt technique. Veuillez patienter.");
-        if( train.state === "arrived" )   announce("Terminus. Tous les voyageurs sont invités à descendre.", "train_terminus", "train");
+        if( train.state === "departing" ) announce(textOf("annDepart"), "annonce_depart", "train");
+        if( train.state === "halted" )    announce(textOf("annDepot"), "annonce_depot", "gare");
+        if( train.state === "arrived" )   announce(textOf("annTerminus"), "annonce_terminus", "train");
+    }
+    if( train.state === "moving" ) seatAsked = false; // Redemandé au prochain départ (halte au dépôt)
+    if( !seatAsked && waitingForSeat() ) {
+        seatAsked = true;
+        announce(textOf("annSit"), "annonce_assis", "train");
     }
 
     // Tant qu'une annonce est affichée ou attend, les pensées parlées patientent (voir narrative.ts)
@@ -134,7 +143,7 @@ hooksRenderLoop.set("announcements", (dt:number) => {
     remaining -= dt;
     if( remaining > 0 || !banner ) return;
     banner.textContent = "";
-    if( voiceBusy() || voice.thinking ) return; // Une pensée est en cours : l'annonce attend sa fin
+    if( voiceBusy() || voice.thinking || flashbackActive() ) return; // Pensée ou souvenir en cours : l'annonce attend
     const next = queue.shift();
     if( !next ) return;
     remaining = next.duration;

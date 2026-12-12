@@ -1,5 +1,5 @@
 // src/wagon/memorial.ts
-import { Color3, Mesh, MeshBuilder, Vector3 } from "@babylonjs/core";
+import { Color3, Mesh, MeshBuilder, Vector3, type TransformNode } from "@babylonjs/core";
 import { scene } from "./base.ts";
 import { createMaterial } from "./materials.ts";
 import { addToZones, type ZoneName } from "./zones.ts";
@@ -38,7 +38,9 @@ function at(mesh:Mesh, x:number, y:number, z:number, rx = 0, rz = 0):Mesh {
     return mesh;
 }
 
-export function createMemorialSet(prefix:string, zone:ZoneName):MemorialSet {
+// parent : facultatif. Les copies lui sont rattachées (positions locales) et disparaissent avec lui :
+// c'est ce qui garde les bougies d'un souvenir dans SON décor (memory_sets.ts)
+export function createMemorialSet(prefix:string, zone:ZoneName, parent:TransformNode | null = null):MemorialSet {
     const glass  = createMaterial(`${prefix}.glass`,  { color:new Color3(0.55, 0.05, 0.06), emissive:new Color3(0.2, 0.02, 0.02), alpha:0.8, specular:0.5 });
     const wax    = createMaterial(`${prefix}.wax`,    { color:new Color3(0.8, 0.76, 0.66), emissive:new Color3(0.08, 0.07, 0.05) });
     const flame  = createMaterial(`${prefix}.flame`,  { color:new Color3(1, 0.7, 0.2), emissive:new Color3(1, 0.65, 0.15), fog:false });
@@ -60,6 +62,7 @@ export function createMemorialSet(prefix:string, zone:ZoneName):MemorialSet {
         const parts = [jar, candleWax, wickModel, ...(lit ? [flameModel] : [])];
         for (const source of parts) {
             const copy = source.createInstance(`${prefix}.candle.${n}.${source.name}`);
+            copy.parent = parent;
             copy.position.copyFrom(position).addInPlaceFromFloats(0, 0.06 * scale, 0);
             copy.scaling.scaleInPlace(scale);
             copy.isPickable = false;
@@ -91,6 +94,7 @@ export function createMemorialSet(prefix:string, zone:ZoneName):MemorialSet {
     const bouquet = (position:Vector3, yaw:number):void => {
         for (const source of [wrap, stems, heartModel, petalModel]) {
             const copy = source.createInstance(`${prefix}.bouquet.${m}.${source.name}`);
+            copy.parent = parent;
             copy.position.copyFrom(position);
             copy.rotation.y = yaw;
             copy.isPickable = false;

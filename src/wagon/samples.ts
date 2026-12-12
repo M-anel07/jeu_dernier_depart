@@ -28,7 +28,11 @@ export type VoiceId =
     | "pensee_switchhint" | "pensee_switch" | "pensee_photos"
     | "pensee_receipt" | "pensee_switchlocked" | "pensee_lockersealed" | "pensee_shadow" | "pensee_knock" | "pensee_glimpse"
     // Voix du passé : une femme (freins de la voiture 6) et un enfant (vitesse du train avant 23:47)
-    | "voix_femme_freins" | "voix_enfant_vitesse";
+    | "voix_femme_freins" | "voix_enfant_vitesse"
+    | "pensee_needreceipt" | "pensee_key" | "pensee_letter" | "pensee_drawing"
+    | "souvenir_accident" | "souvenir_alerte" | "souvenir_place" | "souvenir_equipe"
+    | "fin_tout" | "fin_realise" | "fin_adieu"
+    | "annonce_depart" | "annonce_depot" | "annonce_terminus" | "annonce_assis";
 export type VoiceKind = "gare" | "train" | "pensee";
 
 const FILES:Record<string, string> = {
@@ -75,6 +79,12 @@ const FILES:Record<string, string> = {
     pensee_glimpse     : "./audio/pensee_glimpse.mp3",
     voix_femme_freins  : "./audio/voix_femme_freins.mp3",
     voix_enfant_vitesse: "./audio/voix_enfant_vitesse.mp3",
+    ...Object.fromEntries([
+        "pensee_needreceipt", "pensee_key", "pensee_letter", "pensee_drawing",
+        "souvenir_accident", "souvenir_alerte", "souvenir_place", "souvenir_equipe",
+        "fin_tout", "fin_realise", "fin_adieu",
+        "annonce_depart", "annonce_depot", "annonce_terminus", "annonce_assis",
+    ].map(id => [id, `./audio/${id}.mp3`])),
     jingle              : "./sons/jingle_sncf.mp3",
     ambiance            : "./sons/ambiance_gare_nuit.mp3",
     neon                : "./sons/neon_claque.mp3",
@@ -173,6 +183,17 @@ onAudioReady(() => {
     }
 });
 
+let thoughtSource:AudioBufferSourceNode | null = null; // Pensée en cours (pour pouvoir la couper)
+
+// Coupe la pensée en cours : une action plus récente prend la parole
+export function stopThought():void {
+    const context = audioContext();
+    if( !context || !thoughtSource ) return;
+    thoughtSource.stop(context.currentTime + 0.05);
+    thoughtSource = null;
+    voiceEnd = context.currentTime + 0.1;
+}
+
 // Joue un tampon dans une chaîne, à l'instant donné ; renvoie sa durée (s)
 function playBuffer(id:string, into:AudioNode, at:number, volume:number):number {
     const context = audioContext(), buffer = buffers.get(id);
@@ -183,6 +204,7 @@ function playBuffer(id:string, into:AudioNode, at:number, volume:number):number 
     gain.gain.value = volume;
     source.connect(gain).connect(into);
     source.start(at);
+    if( into === thoughtIn ) thoughtSource = source;
     return buffer.duration;
 }
 

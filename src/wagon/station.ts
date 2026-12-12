@@ -169,7 +169,12 @@ platformStrips("quai", PLATFORM.Z_START, HALL.Z_START);
 tiledBox("quai.tiles", v3(E + 0.85, H, PLATFORM.Z_START), v3(B, H + 0.008, HALL.Z_START), MATERIALS.tiles, TILE.TILES, false);
 
 // Mur du fond du quai et muret à l'extrémité sud
-tiledBox("quai.backWall", v3(B, 0, PLATFORM.Z_START - 0.4), v3(B + 0.4, H + PLATFORM.BACK_WALL_H, HALL.Z_START), MATERIALS.concrete, TILE.CONCRETE);
+// Deux portes (annex.ts) : au sud vers la salle d'attente, au nord vers les objets trouvés
+[[PLATFORM.Z_START - 0.4, -20], [-17, 12], [15, HALL.Z_START]].forEach(([z0, z1], i) =>
+    tiledBox(`quai.backWall.${i}`, v3(B, 0, z0), v3(B + 0.4, H + PLATFORM.BACK_WALL_H, z1), MATERIALS.concrete, TILE.CONCRETE));
+for (const z of [-18.5, 13.5]) {
+    tiledBox(`quai.backWall.lintel.${z}`, v3(B, H + 2.8, z - 1.5), v3(B + 0.4, H + PLATFORM.BACK_WALL_H, z + 1.5), MATERIALS.concrete, TILE.CONCRETE);
+}
 tiledBox("quai.endWall",  v3(E, H, PLATFORM.Z_START - 0.4), v3(B, H + 1.1, PLATFORM.Z_START), MATERIALS.concreteDark, TILE.CONCRETE);
 // Mur de soutènement de l'autre côté des voies (ferme la perspective à gauche)
 tiledBox("quai.westWall", v3(-7.4, 0, PLATFORM.Z_START - 10), v3(-7, 3, HALL.Z_START), MATERIALS.concreteDark, TILE.CONCRETE);
@@ -526,7 +531,8 @@ barrier("arrival.barrier.edge", v3(ARRIVAL.EDGE_X - 0.1, AY + H, ARRIVAL.Z_MIN),
 // Murs, mur nord percé pour le tunnel, plafond
 const aTop = AY + ARRIVAL.HEIGHT;
 tiledBox("arrival.wall.west",  v3(ARRIVAL.X_MIN - 0.4, AY - 0.8, ARRIVAL.Z_MIN), v3(ARRIVAL.X_MIN, aTop, ARRIVAL.Z_MAX), MATERIALS.concreteDark, TILE.CONCRETE);
-tiledBox("arrival.wall.east",  v3(ARRIVAL.X_MAX, AY - 0.8, ARRIVAL.Z_MIN), v3(ARRIVAL.X_MAX + 0.4, aTop, ARRIVAL.Z_MAX), MATERIALS.concreteDark, TILE.CONCRETE);
+wallWithHole("arrival.wall.east", "x", ARRIVAL.X_MAX, ARRIVAL.X_MAX + 0.4, ARRIVAL.Z_MIN, ARRIVAL.Z_MAX, AY - 0.8, aTop,
+    28, 31, AY + H, AY + H + 2.8, MATERIALS.concreteDark, TILE.CONCRETE);
 tiledBox("arrival.wall.south", v3(ARRIVAL.X_MIN - 0.4, AY - 0.8, ARRIVAL.Z_MIN - 0.4), v3(ARRIVAL.X_MAX + 0.4, aTop, ARRIVAL.Z_MIN), MATERIALS.concreteDark, TILE.CONCRETE);
 wallWithHole("arrival.wall.north", "z", ARRIVAL.Z_MAX, ARRIVAL.Z_MAX + 0.4,
     ARRIVAL.X_MIN - 0.4, ARRIVAL.X_MAX + 0.4, AY - 0.8, aTop,

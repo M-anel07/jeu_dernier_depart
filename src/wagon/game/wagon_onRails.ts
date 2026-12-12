@@ -6,8 +6,7 @@ import { placeWagon } from "../wagon.ts";
 import { findTrackT, TRACK_LENGTH } from "../track.ts";
 import { setSparkRate, startParticles, stopParticles } from "../particles.ts";
 import { playBrake, playRailClack, setRumble } from "../audio.ts";
-import { playerSeated } from "../player.ts";
-import { think } from "../narrative.ts";
+import { playerOnBoard, playerSeated } from "../player.ts";
 
 /*
     Mouvement du train le long du tracé.
@@ -41,8 +40,6 @@ const JOINT = 9; // Un joint de rail tous les 9 m (bruit « ta-tac »)
 
 let delay = 0;
 let halted = false;    // La halte a-t-elle déjà eu lieu ?
-let waited = 0;        // Temps passé à bord pendant la halte
-let gotOff = false;    // Le joueur est-il descendu au dépôt ?
 let nextJoint = train.distance + JOINT;
 
 /*
@@ -55,26 +52,18 @@ export const SIT_MESSAGE = "Merci de vous asseoir pour que le train puisse parti
 const departure = { requested:false };
 // Le levier est actionné et le train attend que le voyageur soit assis ?
 export function waitingForSeat():boolean {
-    return departure.requested && train.state === "idle" && !playerSeated;
+    if( playerSeated ) return false;
+    return (departure.requested && train.state === "idle") || (train.state === "halted" && route.set && playerOnBoard);
 }
 export function departTrain():void {
     if( train.state !== "idle" ) return;
     departure.requested = true; // Le départ effectif est déclenché dans la boucle, une fois assis
 }
 
-// Repartir de la halte (touche R, retour à bord, ou attente trop longue)
-export function leaveHalt(seconds = 1):void {
-    if( train.state !== "halted" || !route.set ) return; // Aiguillage non réglé : le train attend
-    train.state = "departing";
-    delay = seconds;
-}
-// Le joueur est descendu pendant la halte : il n'y a alors plus de départ automatique
-export function notifyGotOff():void {
-    gotOff = true;
-}
-export function hasGotOff():boolean {
-    return gotOff;
-}
+/*
+    DÉPART DE LA HALTE : même règle qu'à la gare. Aiguillage réglé, le voyageur remonte et s'ASSIED ;
+    le train ne repart qu'alors, et il reste assis tant que la rame roule (interactions.ts).
+*/
 
 hooksRenderLoop.set('wagon.move', (dt:number) => {
     if( !isPlaying() ) return; // En pause, le train attend
@@ -91,9 +80,9 @@ hooksRenderLoop.set('wagon.move', (dt:number) => {
             startParticles();
         }
     }
-    if( train.state === "halted" && !gotOff && route.set ) {
-        waited += dt;
-        if( waited > HALT.AUTO_DEPART ) leaveHalt(); // Rien ne bloque la partie
+    if( train.state === "halted" && route.set && playerOnBoard && playerSeated ) {
+        train.state = "departing";
+        delay = HALT.REDEPART;
     }
     if( train.state !== "moving" ) return;
 
@@ -110,8 +99,6 @@ hooksRenderLoop.set('wagon.move', (dt:number) => {
     // Gerbe d'étincelles au démarrage, puis quelques-unes en roulant
     setSparkRate(train.speed < WAGON.SPEED * 0.7 && train.distance < WAGON.START_DISTANCE + 30 ? 140 : 8);
     setRumble(train.speed / WAGON.SPEED);
-    // Voix d'enfant : sur le second tronçon (vers le tunnel), dès que la rame file à pleine vitesse
-    if( halted && train.speed > WAGON.SPEED * 0.8 ) think("echoVitesse");
     if( train.distance >= nextJoint ) {
         nextJoint += JOINT;
         playRailClack();

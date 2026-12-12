@@ -2,18 +2,16 @@
 import { Vector3 } from "@babylonjs/core";
 import { wagonRoot } from "../wagon.ts";
 import { playerLock, playerOnBoard, playerReady, playerRoot, playerSeated, setOnBoard, setOutBoard } from "../player.ts";
-import { hooksKeyPress } from "../controls/keyboard.ts";
-import { isPlaying } from "../controls/mouse.ts";
 import { HALT, LOCKER, WAGON } from "../config.ts";
 import { doorsOpen, doorsUnlocked } from "../train_doors.ts";
 import { think } from "../narrative.ts";
 import { playMetalHit } from "../audio.ts";
-import { hasGotOff, leaveHalt, notifyGotOff, route, train } from "./wagon_onRails.ts";
+import { route, train } from "./wagon_onRails.ts";
 
 /*
     Montée et descente du wagon : une zone d'accès devant chaque porte + la touche E.
-    La porte reste verrouillée tant que la cloche n'a pas sonné. Au dépôt, remonter à bord
-    relance le train. La touche E est distribuée par interactions.ts : un objet visé passe avant
+    La porte reste verrouillée tant que la cloche n'a pas sonné. Au dépôt, le train
+    repart une fois l'aiguillage réglé et le voyageur assis. La touche E est distribuée par interactions.ts : un objet visé passe avant
     la porte, ce qui évite qu'un seul appui fasse deux actions.
 */
 
@@ -42,7 +40,7 @@ export function doorPrompt():string {
 export function haltPrompt():string {
     if( !playerOnBoard || train.state !== "halted" ) return "";
     // Tant que l'aiguillage n'est pas réglé, on dit où aller (le levier est sur le quai de la halte)
-    return route.set ? "Halte : dépôt technique  ·  R : repartir" : "Halte : dépôt technique  ·  descendre régler l'aiguillage";
+    return route.set ? "Halte : dépôt technique" : "Halte : dépôt technique  ·  descendre régler l'aiguillage";
 }
 
 // Au sol, devant une porte : on monte (touche E). La DESCENTE n'est plus déclenchée par un E « par défaut » :
@@ -57,7 +55,6 @@ export function useDoor():void {
         return;
     }
     setOnBoard();
-    if( hasGotOff() ) leaveHalt(HALT.REDEPART); // Retour du dépôt : le train repart
 }
 
 // Le voyageur peut-il descendre ? (à bord, train à l'arrêt, debout, près des portes)
@@ -76,12 +73,4 @@ export function descend():void {
     // Au dépôt on descend face à l'atelier, au terminus face à la consigne (qui reste FERMÉE : on l'ouvre au E)
     const lookAt = arrived ? LOCKER.POSITION : halted ? new Vector3(HALT.TRACK_X, 0, 108) : undefined;
     setOutBoard(exitSide(), lookAt);
-    if( halted ) notifyGotOff();
 }
-
-hooksKeyPress.set("wagon.access", (code:string) => {
-    if( code === "KeyR" && playerOnBoard && isPlaying() && !playerLock.frozen ) {
-        if( train.state === "halted" && !route.set ) think("switchHint"); // Le train attend l'aiguillage
-        leaveHalt();
-    }
-});

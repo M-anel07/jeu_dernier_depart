@@ -5,12 +5,12 @@ import { endGame } from "./controls/mouse.ts";
 import { createSign } from "./signage.ts";
 import { playChime } from "./audio.ts";
 import { playerLock } from "./player.ts";
-import { startFinale } from "./collapse.ts";
+import { startFinale } from "./finale.ts";
 
 /*
     Fin de partie : après la lecture du billet trouvé dans la consigne, l'écran de la salle
-    d'arrivée passe de « Retard » à « En partance ». Le décor s'effondre alors autour du voyageur
-    et l'ombre apparaît face à lui (collapse.ts), puis l'écran final fige la partie.
+    d'arrivée passe de « Retard » à « En partance ». Tous les souvenirs reviennent alors et le voyageur
+    comprend (finale.ts), puis l'écran final fige la partie.
 */
 
 const { ARRIVAL } = STATION;
@@ -40,8 +40,8 @@ export function triggerEnding():void {
     leaving.setEnabled(true);
     playerLock.frozen = true;
     playChime();
-    // L'écran affiche « En partance. », puis le décor s'effondre et l'ombre se tient face au
-    // voyageur (collapse.ts). Ce n'est qu'ensuite que la partie se fige sur l'écran final.
+    // L'écran affiche « En partance. », puis les souvenirs reviennent ensemble (finale.ts).
+    // Ce n'est qu'ensuite que la partie se fige sur l'écran final.
     startFinale(() => {
         endGame();
         const overlay = document.getElementById("ending");

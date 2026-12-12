@@ -310,19 +310,20 @@ kbd {
 /* Rappel des touches en jeu : discret, en bas à gauche, il s'efface tout seul */
 #keys-hint {
   position: fixed;
-  left: 20px;
-  bottom: 18px;
+  left: 12px;
+  top: 12px;
+  max-width: min(640px, calc(100vw - 24px));
   display: flex;
   flex-wrap: wrap;
-  gap: 8px 20px;
-  padding: 10px 14px;
+  gap: 6px 16px;
+  padding: 8px 12px;
   background: rgba(1, 24, 38, .86);
   color: var(--blanc);
-  font-size: 14px;
+  font-size: 13px;
   pointer-events: none;
   transition: opacity 1s;
 }
-#keys-hint kbd { margin-right: 4px; }
+#keys-hint kbd { margin-right: 3px; min-width: 22px; padding: 0 5px; line-height: 20px; }
 #keys-hint.gone { opacity: 0; }
 
 /* Écran de fin : l'écran de la gare se fige */
@@ -358,25 +359,54 @@ kbd {
   kbd { line-height: 24px; }
 }
 
-/* Souvenir bref (flashback.ts) : calque flou posé sur l'image, jamais un écran de pause ou d'accueil */
-#flashback {
-  position: fixed;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  opacity: 0;
-  filter: grayscale(.55) contrast(1.08) blur(1.4px);
-  image-rendering: pixelated;
-  pointer-events: none;
+/* Composition de l'accueil : grand titre centré à ombre décalée et vrais boutons en relief,
+   avec la palette et la police du jeu */
+.view-cover { align-items: center; justify-content: flex-start; padding-top: 7vh; text-align: center; }
+#intro[data-view="cover"] .shade { background: radial-gradient(ellipse at 50% 30%, rgba(1, 24, 38, .7) 0, rgba(1, 24, 38, 0) 70%); }
+.view-controls, .view-pause { align-items: center; }
+.mention { padding: 0; border: 0; letter-spacing: .14em; text-transform: uppercase; }
+.title { text-transform: uppercase; text-shadow: 5px 5px 0 var(--bordeaux); }
+.view h2 { text-shadow: 3px 3px 0 var(--bordeaux); }
+#to-controls, #start, #resume, #restart {
+  padding: 12px 34px;
+  border: 2px solid var(--moutarde);
+  border-radius: 6px;
+  background: var(--nuit);
+  box-shadow: 0 6px 0 var(--bordeaux);
+  text-transform: uppercase;
+  letter-spacing: .08em;
 }
+#to-controls::after, #start::after, #resume::after { content: ""; }
+#to-controls:hover, #to-controls:focus-visible, #start:hover, #start:focus-visible,
+#resume:hover, #resume:focus-visible, #restart:hover, #restart:focus-visible {
+  background: var(--moutarde);
+  color: var(--nuit);
+}
+#to-controls:active, #start:active, #resume:active { transform: translateY(4px); box-shadow: 0 2px 0 var(--bordeaux); }
 
-/* Voile de la fin (collapse.ts) : bords sombres pendant l'effondrement, puis blanc avant l'écran final */
-#finale {
+/* Souvenirs en 3D (flashback.ts) : fondu au noir, date en haut, sous-titre de repli en bas */
+#memory-veil, #finale {
   position: fixed;
   inset: 0;
+  background: #000;
   opacity: 0;
   pointer-events: none;
 }
+#finale { background: #F8FAFC; transition: opacity 2s; }
+#memory-title, #memory-text {
+  position: fixed;
+  left: 50%;
+  transform: translateX(-50%);
+  color: var(--blanc);
+  text-align: center;
+  text-shadow: 0 2px 4px #000, 0 0 12px #000;
+  pointer-events: none;
+}
+#memory-title { top: 7%; font: 700 24px "Consolas", "Courier New", monospace; letter-spacing: .12em; white-space: nowrap; }
+#memory-text { bottom: 8%; width: min(720px, 80vw); font: italic 21px/1.5 Georgia, serif; }
+body.remembering #crosshair, body.remembering #keys-hint, body.remembering #bag-badge,
+body.remembering #wake-hint, body.remembering #captions, body.remembering #prompt,
+body.remembering #dread { display: none !important; }
 
 /* ======================================================================
    LECTURE : un document est en main (hands.ts ajoute la classe « reading » sur <body>).
@@ -443,9 +473,8 @@ body.reading #prompt { bottom: 5%; }
 /* Rappel : le billet est déjà dans le sac. Il disparaît dès que le sac a été ouvert une fois. */
 #wake-hint {
   position: fixed;
-  left: 50%;
-  top: 14%;
-  transform: translateX(-50%);
+  right: 18px;
+  bottom: 68px;
   padding: 8px 18px;
   border-left: 3px solid var(--moutarde);
   background: rgba(1, 24, 38, .88);

@@ -1,5 +1,5 @@
 // src/wagon/interactions.ts
-import { Color3, MeshBuilder, Vector3, type AbstractMesh, type Mesh } from "@babylonjs/core";
+import { Color3, Mesh, MeshBuilder, Vector3, type AbstractMesh } from "@babylonjs/core";
 import { highlightLayer, scene } from "./base.ts";
 import { LOCKER, PALETTE, STATION, WAGON } from "./config.ts";
 import { hooksKeyPress } from "./controls/keyboard.ts";
@@ -7,10 +7,11 @@ import { isPlaying } from "./controls/mouse.ts";
 import { hooksRenderLoop } from "./controls/refresh.ts";
 import { holdDocument, isHolding, putAway, type Document } from "./hands.ts";
 import { setPrompt } from "./hud.ts";
-import { MATERIALS, seededRandom } from "./materials.ts";
+import { createMaterial, seededRandom } from "./materials.ts";
 import { agedPaper, agedTicket, wornPaperMaterial, wornTicket } from "./wear.ts";
 import { think } from "./narrative.ts";
-import { playFlashback } from "./flashback.ts";
+import { flashbackActive, playFlashback } from "./flashback.ts";
+import { ANNEX_SPOTS, ARCHIVE_SPOTS } from "./annex.ts";
 import { drawTeamWall, teamWallPosition, teamWallMeshes } from "./depot_wall.ts";
 import { switchPosition, switchVisuals, throwSwitch } from "./switches.ts";
 import { bellMeshes, bellPosition, ringBell, showDeparture } from "./props.ts";
@@ -143,6 +144,54 @@ const RECEIPT:Document = {
         { text:"À retirer à l'arrivée du train.", size:0.075, color:INK, align:"center" },
     ],
 };
+// La procédure de départ, affichée à côté de la cloche : on la lit avant de sonner
+const PROCEDURE:Document = {
+    background:"#e6e1d0",
+    cutout    :true,
+    decorate  :(ctx, w, h) => agedPaper(ctx, w, h, 18),
+    lines:[
+        { text:"PROCÉDURE DE DÉPART", size:0.11, color:"#7f1d1d", weight:700, align:"center" },
+        { text:"1. La cloche libère les portes.", size:0.095, color:INK, align:"center" },
+        { text:"2. Voyageurs assis avant tout départ.", size:0.085, color:INK, align:"center" },
+    ],
+};
+// La lettre oubliée sur un banc de la salle d'attente
+const LETTER:Document = {
+    background:"#efe6cf",
+    cutout    :true,
+    decorate  :(ctx, w, h) => agedPaper(ctx, w, h, 19, true),
+    lines:[
+        { text:"Mon grand,", size:0.11, color:INK, font:`"Segoe Print", cursive` },
+        { text:"Je t'attends à Saint-Aubin. Voiture 6, m'a dit ta tante.", size:0.075, color:INK, align:"center", font:`"Segoe Print", cursive` },
+        { text:"Le train du soir passe le viaduc. Tu me feras signe.", size:0.07, color:INK, align:"center", font:`"Segoe Print", cursive` },
+        { text:"Maman - 13 mars", size:0.09, color:"#7f1d1d", align:"center", font:`"Segoe Print", cursive` },
+    ],
+};
+// Le dessin d'enfant des objets trouvés : un train penché
+const DRAWING:Document = {
+    background:"#f4efe0",
+    cutout    :true,
+    decorate  :(ctx, w, h) => {
+        agedPaper(ctx, w, h, 20);
+        ctx.save();
+        ctx.translate(w * 0.5, h * 0.56);
+        ctx.rotate(0.18);
+        ctx.lineWidth = w * 0.008;
+        ctx.strokeStyle = "#1d4ed8";
+        for (let i = -1; i <= 1; i++) { // Trois voitures aux crayons de couleur, et leurs roues
+            ctx.strokeRect(i * w * 0.25 - w * 0.11, -h * 0.13, w * 0.22, h * 0.22);
+            ctx.strokeRect(i * w * 0.25 - w * 0.06, -h * 0.08, w * 0.05, h * 0.08);
+            for (const dx of [-0.06, 0.06]) { ctx.beginPath(); ctx.arc(i * w * 0.25 + w * dx, h * 0.13, h * 0.04, 0, Math.PI * 2); ctx.stroke(); }
+        }
+        ctx.strokeStyle = "#b91c1c";
+        for (let k = 0; k < 5; k++) { ctx.beginPath(); ctx.moveTo(-w * 0.42 - k * 4, -h * 0.12 + k * h * 0.055); ctx.lineTo(-w * 0.34, -h * 0.12 + k * h * 0.055); ctx.stroke(); }
+        ctx.restore();
+    },
+    lines:[
+        { text:"MAMAN IL VA TROP VITE", size:0.1, color:"#b91c1c", weight:700, align:"center", font:`"Segoe Print", cursive` },
+        { text:"\u00a0", size:0.55 },
+    ],
+};
 // Photos de l'équipe de maintenance : le mur du dépôt, en plus petit entre les mains du voyageur
 const TEAM_PHOTOS:Document = {
     background:"#6b5236",
@@ -260,17 +309,30 @@ report.rotation.y = -0.2;
 report.material   = reportPaper;
 addToZones(report, ["depot"]);
 
-/* REÇU DE LA CONSIGNE N°42, laissé sur une caisse de la halle, à côté de la cloche */
-const crate = MeshBuilder.CreateBox("interactions.receipt.crate", { width:0.6, height:0.5, depth:0.6 }, scene);
-crate.position.set(9.6, H + 0.25, 52);
-crate.material        = MATERIALS.steelPlain;
-crate.checkCollisions = true;
-addToZones(crate, ["hall"]);
-const receipt = MeshBuilder.CreateBox("interactions.receipt", { width:0.3, height:0.012, depth:0.2 }, scene);
-receipt.position.set(9.6, H + 0.51, 52);
-receipt.rotation.y = -0.4;
-receipt.material   = receiptPaper;
-addToZones(receipt, ["hall"]);
+/* REÇU, LETTRE, DESSIN (salles derrière le quai) et CLÉ (archives du terminus) : voir annex.ts */
+function sheet(name:string, position:Vector3, yaw:number, zone:"annex" | "archive"):Mesh {
+    const mesh = MeshBuilder.CreateBox(name, { width:0.34, height:0.012, depth:0.24 }, scene);
+    mesh.position.copyFrom(position);
+    mesh.rotation.y = yaw;
+    mesh.material   = receiptPaper;
+    addToZones(mesh, [zone]);
+    return mesh;
+}
+const receipt = sheet("interactions.receipt", ANNEX_SPOTS.receipt, -0.4, "annex");
+const letter  = sheet("interactions.letter",  ANNEX_SPOTS.letter,   0.3, "annex");
+const drawing = sheet("interactions.drawing", ANNEX_SPOTS.drawing,  0.5, "annex");
+// La clé : anneau, tige et étiquette « 42 » en laiton, légèrement lumineuse pour être vue
+const brass = createMaterial("interactions.brass", { color:new Color3(0.8, 0.62, 0.2), emissive:new Color3(0.35, 0.26, 0.05), specular:0.6 });
+const keyMesh = Mesh.MergeMeshes([
+    MeshBuilder.CreateTorus("interactions.key.ring", { diameter:0.11, thickness:0.022, tessellation:16 }, scene),
+    MeshBuilder.CreateBox("interactions.key.stem", { width:0.16, height:0.02, depth:0.025 }, scene),
+    MeshBuilder.CreateBox("interactions.key.tooth", { width:0.025, height:0.02, depth:0.07 }, scene),
+].map((part, i) => { part.position.set([0, 0.13, 0.19][i], 0, i === 2 ? 0.03 : 0); return part; }), true)!;
+keyMesh.name = "interactions.key";
+keyMesh.material = brass;
+keyMesh.position.copyFrom(ARCHIVE_SPOTS.key);
+addToZones(keyMesh, ["archive"]);
+let procedureRead = false; // La consigne de la cloche a-t-elle été lue ?
 
 let lastTicketRead = false; // Le billet final a-t-il été lu ?
 // Objets ramassés : une fois pris, ils DISPARAISSENT du décor (on les relit dans le sac, I)
@@ -362,6 +424,27 @@ const items:Interactable[] = [
         use      : () => { pickUp("valise", suitcase); read("Étiquette de la valise", LUGGAGE); addClue("valise"); think("luggage"); },
     },
     {
+        hitbox   : hitbox("interactions.letter.hit", 0.6, letter.position),
+        visuals  : [letter],
+        label    : "E : lire la lettre",
+        available: () => !playerOnBoard && !taken.has("lettre"),
+        use      : () => { pickUp("lettre", letter); read("Lettre d'une mère", LETTER); addClue("lettre"); think("letter"); },
+    },
+    {
+        hitbox   : hitbox("interactions.drawing.hit", 0.6, drawing.position),
+        visuals  : [drawing],
+        label    : "E : regarder le dessin",
+        available: () => !playerOnBoard && !taken.has("dessin"),
+        use      : () => { pickUp("dessin", drawing); read("Dessin d'enfant", DRAWING); think("drawing"); playFlashback("enfant"); },
+    },
+    {
+        hitbox   : hitbox("interactions.key.hit", 0.6, keyMesh.position),
+        visuals  : [keyMesh],
+        label    : "E : prendre la clé de la consigne 42",
+        available: () => !playerOnBoard && !taken.has("cle"),
+        use      : () => { pickUp("cle", keyMesh); addClue("cle"); playMetalHit(0.15); think("key"); },
+    },
+    {
         // Reçu de la consigne n°42 : le lien entre la consigne du terminus et la place 42
         hitbox   : hitbox("interactions.receipt.hit", 0.6, receipt.position),
         visuals  : [receipt],
@@ -373,9 +456,13 @@ const items:Interactable[] = [
         // Cloche de départ : elle sonne autant de fois qu'on le veut (aucun écran ne s'ouvre)
         hitbox   : hitbox("interactions.bell.hit", 0.8, bellPosition),
         visuals  : bellMeshes,
-        label    : "E : sonner la cloche de départ",
+        label    : () => procedureRead ? "E : sonner la cloche de départ" : "E : lire la procédure de départ",
         available: () => !playerOnBoard,
-        use      : () => { ringBell(); unlockDoors(); think("bell"); },
+        // D'abord la consigne (la voix explique à quoi sert la cloche), ensuite seulement on sonne
+        use      : () => {
+            if( !procedureRead ) { procedureRead = true; holdDocument(PROCEDURE); think("rule"); return; }
+            ringBell(); unlockDoors(); think("bell");
+        },
     },
     {
         hitbox   : hitbox("interactions.report.hit", 0.7, report.position),
@@ -387,7 +474,6 @@ const items:Interactable[] = [
             read("Rapport de maintenance", REPORT);
             addClue("rapport");
             think("report");
-            think("echoFreins"); // La voix d'une femme, au loin : le défaut des freins de la voiture 6
             playFlashback("freins");
         },
     },
@@ -428,7 +514,7 @@ const items:Interactable[] = [
         visuals  : [],
         label    : () => lockerState === "open" ? "E : prendre le billet de la consigne 42"
             : lockerState === "opening" ? ""
-            : lockerReady() ? "E : ouvrir la consigne 42" : "Consigne 42 fermée - il manque un indice",
+            : lockerReady() ? "E : ouvrir la consigne 42 avec la clé" : "Consigne 42 fermée - la clé est aux archives",
         available: () => !playerOnBoard && train.state === "arrived" && !lastTicketRead,
         use      : () => {
             if( lockerState === "opening" ) return;
@@ -461,12 +547,13 @@ function stow():void {
     if( lastTicketRead ) triggerEnding();
 }
 
+const rolling = () => train.state === "departing" || train.state === "moving";
 const AIM_CONE = Math.cos(32 * Math.PI / 180); // Tolérance de visée : 32° autour du réticule
 
 // Objet disponible et à portée : d'abord celui que le réticule touche, sinon le mieux placé
 // dans un cône devant les yeux (pas besoin de viser au pixel près)
 function aimed():Interactable | null {
-    if( isHolding() || isBagOpen() ) return null;
+    if( isHolding() || isBagOpen() || flashbackActive() ) return null;
     const eyes = playerRoot.getAbsolutePosition().add(new Vector3(0, 1.2, 0));
     const near = items.filter(item => item.available()
         && Vector3.Distance(eyes, item.hitbox.getAbsolutePosition()) < (item.reach ?? REACH));
@@ -493,10 +580,10 @@ hooksRenderLoop.set("interactions.aim", () => {
     const label  = typeof target?.label === "function" ? target.label() : target?.label;
     const action = isBagOpen()  ? ""
         : isHolding()           ? "E : ranger dans le sac"
-        : label ?? (playerSeated ? "E : se lever" : doorPrompt());
+        : label ?? (playerSeated ? (rolling() ? "Restez assis pendant la marche" : "E : se lever") : doorPrompt());
     // Levier actionné : le train attend que le voyageur s'asseye (wagon_onRails.ts)
     const sit = waitingForSeat() && !isHolding() ? SIT_MESSAGE : "";
-    setPrompt("interactions", [sit, haltPrompt(), action].filter(Boolean).join("  ·  "));
+    setPrompt("interactions", flashbackActive() ? "" : [sit, haltPrompt(), action].filter(Boolean).join("  ·  "));
 });
 
 // Choix dans le sac : flèches ou Q / D (codes physiques)
@@ -505,7 +592,7 @@ const NEXT     = ["ArrowRight", "ArrowDown", "KeyD", "KeyS"];
 
 // Un seul distributeur de touches, pour qu'un appui ne fasse jamais deux actions
 hooksKeyPress.set("interactions.keys", (code:string) => {
-    if( !isPlaying() ) return;
+    if( !isPlaying() || flashbackActive() ) return;
     if( isBagOpen() ) {
         if( code === "KeyI" ) toggleBag(false);
         else if( PREVIOUS.includes(code) ) selectInBag(-1);
@@ -521,7 +608,7 @@ hooksKeyPress.set("interactions.keys", (code:string) => {
     } else if( code === "KeyE" ) {
         if( isHolding() ) stow();
         else if( target ) target.use();
-        else if( playerSeated ) standUp();
+        else if( playerSeated ) { if( !rolling() ) standUp(); } // On reste assis tant que la rame roule
         else useDoor();
     }
 });

@@ -15,8 +15,8 @@
     Tout se trouve avant d'avoir besoin de s'en servir : on peut toujours redescendre chercher.
 */
 
-export type Clue = "billet" | "recu" | "journal" | "note" | "valise" | "rapport" | "postit" | "photos";
-const PROOFS:readonly Clue[]       = ["journal", "note", "valise"];   // Preuves du quai et de la halle
+export type Clue = "billet" | "recu" | "journal" | "note" | "valise" | "lettre" | "rapport" | "postit" | "photos" | "cle";
+const PROOFS:readonly Clue[]       = ["journal", "note", "valise", "lettre"]; // Preuves du quai, de la halle et de la salle d'attente
 const DEPOT_PROOFS:readonly Clue[] = ["rapport", "postit", "photos"]; // Pièces de l'atelier
 const PROOFS_NEEDED       = 2;
 const DEPOT_PROOFS_NEEDED = 2;
@@ -41,9 +41,9 @@ export function leverReady():boolean {
 export function missingClues():string {
     const missing:string[] = [];
     if( !found.has("billet") ) missing.push("le billet de la place 42");
-    if( !found.has("recu") ) missing.push("le reçu de la consigne 42");
-    const left = PROOFS_NEEDED - count(PROOFS);
-    if( left > 0 ) missing.push(`${left} preuve${left > 1 ? "s" : ""} (journal, note, valise)`);
+    if( !found.has("recu") ) missing.push("le reçu de la consigne 42 (objets trouvés)");
+    const have = count(PROOFS);
+    if( have < PROOFS_NEEDED ) missing.push(`${PROOFS_NEEDED} indices au choix (${have}/${PROOFS_NEEDED}) : journal, note, valise ou lettre`);
     return missing.join(", ");
 }
 
@@ -52,11 +52,11 @@ export function switchReady():boolean {
     return count(DEPOT_PROOFS) >= DEPOT_PROOFS_NEEDED;
 }
 export function missingDepotClues():string {
-    const left = DEPOT_PROOFS_NEEDED - count(DEPOT_PROOFS);
-    return `${left} pièce${left > 1 ? "s" : ""} de l'atelier (rapport, post-it, photos)`;
+    // « 2 au choix sur 3 » dit en toutes lettres : jamais un nombre qui contredit la liste
+    return `${DEPOT_PROOFS_NEEDED} indices au choix (${count(DEPOT_PROOFS)}/${DEPOT_PROOFS_NEEDED}) : rapport, post-it ou photos`;
 }
 
 /* 3. CONSIGNE N°42 */
 export function lockerReady():boolean {
-    return found.has("billet") && found.has("recu") && switchReady();
+    return found.has("billet") && found.has("recu") && switchReady() && found.has("cle"); // La clé est aux archives
 }

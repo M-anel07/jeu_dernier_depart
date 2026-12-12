@@ -39,6 +39,7 @@
     <!-- Rappel des touches pendant les premières secondes sur le quai (hud.ts) -->
     <div id="keys-hint" class="gone" aria-hidden="true">
       <span><kbd>↑</kbd><kbd>↓</kbd><kbd>←</kbd><kbd>→</kbd> ou <kbd>Z</kbd><kbd>Q</kbd><kbd>S</kbd><kbd>D</kbd> marcher</span>
+      <span><kbd>Maj</kbd> courir</span>
       <span><kbd>Espace</kbd> sauter</span>
       <span><kbd>E</kbd> agir</span>
       <span><kbd>I</kbd> sac</span>
@@ -46,6 +47,7 @@
 
     <!-- Écran d'accueil, contrôles et pause (hud.ts) : une seule fenêtre, trois vues (data-view) -->
     <div id="intro" data-view="cover">
+      <!-- Scène en aplats : ville, train 8847 et voie, animés en CSS -->
       <svg class="scene" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMax slice" aria-hidden="true" focusable="false">
         <defs>
           <linearGradient id="nuit" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#011826"/><stop offset=".7" stop-color="#0d3d57"/></linearGradient>
@@ -63,14 +65,15 @@
         <path d="M0 744H1600" stroke="#334155" stroke-width="5"/><path d="M0 770H1600" stroke="#334155" stroke-width="5"/>
         <path d="M0 790H1600" stroke="#800000" stroke-width="12" stroke-dasharray="26 40" opacity=".8"/>
         <rect y="836" width="1600" height="64" fill="#08293c"/><rect y="836" width="1600" height="5" fill="#F8FAFC" opacity=".6"/>
+      <!-- Premier plan : signaux, bougies et fleurs du mémorial du quai -->
+        <g aria-hidden="true"><rect x="250" y="610" width="7" height="106" fill="#334155"/><rect x="241" y="560" width="25" height="56" rx="8" fill="#02111b"/><circle cx="253.5" cy="576" r="7" fill="#DC2626"/><circle cx="253.5" cy="599" r="7" fill="#334155"/><rect x="1360" y="610" width="7" height="106" fill="#334155"/><rect x="1351" y="560" width="25" height="56" rx="8" fill="#02111b"/><circle cx="1363.5" cy="576" r="7" fill="#DC2626"/><circle cx="1363.5" cy="599" r="7" fill="#334155"/><rect x="330" y="806" width="14" height="30" rx="3" fill="#800000"/><ellipse class="star" cx="337" cy="796" rx="4" ry="9" fill="#F6B12D"/><rect x="352" y="794" width="14" height="42" rx="3" fill="#800000"/><ellipse class="star" cx="359" cy="784" rx="4" ry="9" fill="#F6B12D"/><path d="M386 836V796" stroke="#1f5a4a" stroke-width="4"/><circle cx="386" cy="796" r="9" fill="#800000"/><circle cx="386" cy="796" r="3" fill="#F6B12D"/><path d="M300 836V806" stroke="#1f5a4a" stroke-width="4"/><circle cx="300" cy="806" r="9" fill="#800000"/><circle cx="300" cy="806" r="3" fill="#F6B12D"/><rect x="1262" y="796" width="14" height="40" rx="3" fill="#800000"/><ellipse class="star" cx="1269" cy="786" rx="4" ry="9" fill="#F6B12D"/><rect x="1286" y="808" width="14" height="28" rx="3" fill="#800000"/><ellipse class="star" cx="1293" cy="798" rx="4" ry="9" fill="#F6B12D"/><path d="M1230 836V800" stroke="#1f5a4a" stroke-width="4"/><circle cx="1230" cy="800" r="9" fill="#800000"/><circle cx="1230" cy="800" r="3" fill="#F6B12D"/><path d="M1318 836V790" stroke="#1f5a4a" stroke-width="4"/><circle cx="1318" cy="790" r="9" fill="#800000"/><circle cx="1318" cy="790" r="3" fill="#F6B12D"/></g>
       </svg>
-      <div class="shade" aria-hidden="true"></div>
 
       <!-- Vue 1 : accueil, titre et mention courte, un seul bouton -->
       <main class="view view-cover">
-        <p class="mention">Train 8847 - Vendredi 13 mars - 23:47</p>
+        <p class="mention">Train 8847 - 23:47</p>
         <h1 class="title">Dernier<br />départ</h1>
-        <button id="to-controls" type="button">Voir les contrôles</button>
+        <button id="to-controls" type="button">Départ</button>
       </main>
 
       <!-- Vue 2 : contrôles, juste avant la partie -->
@@ -85,6 +88,7 @@
               <span class="pad arrows"><kbd>↑</kbd><kbd>←</kbd><kbd>↓</kbd><kbd>→</kbd></span>
             </dd>
           </div>
+          <div><dt>Courir</dt><dd><kbd>Maj</kbd> + marcher</dd></div>
           <div><dt>Regarder</dt><dd>Souris</dd></div>
           <div><dt>Sauter</dt><dd><kbd>Espace</kbd></dd></div>
           <div><dt>Agir, levier compris</dt><dd><kbd>E</kbd></dd></div>
