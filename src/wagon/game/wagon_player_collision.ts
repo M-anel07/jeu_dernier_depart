@@ -8,7 +8,7 @@ import { HALT, LOCKER, WAGON } from "../config.ts";
 import { doorsOpen, doorsUnlocked } from "../train_doors.ts";
 import { think } from "../narrative.ts";
 import { playMetalHit } from "../audio.ts";
-import { hasGotOff, leaveHalt, notifyGotOff, train } from "./wagon_onRails.ts";
+import { hasGotOff, leaveHalt, notifyGotOff, route, train } from "./wagon_onRails.ts";
 import { openLocker } from "../locker.ts";
 
 /*
@@ -41,7 +41,9 @@ export function doorPrompt():string {
 }
 // Rappel pendant la halte au dépôt
 export function haltPrompt():string {
-    return playerOnBoard && train.state === "halted" ? "Halte : dépôt technique  ·  R : repartir" : "";
+    if( !playerOnBoard || train.state !== "halted" ) return "";
+    // Tant que l'aiguillage n'est pas réglé, on dit où aller (le levier est sur le quai de la halte)
+    return route.set ? "Halte : dépôt technique  ·  R : repartir" : "Halte : dépôt technique  ·  descendre régler l'aiguillage";
 }
 
 export function useDoor():void {
@@ -69,5 +71,8 @@ export function useDoor():void {
 }
 
 hooksKeyPress.set("wagon.access", (code:string) => {
-    if( code === "KeyR" && playerOnBoard && isPlaying() && !playerLock.frozen ) leaveHalt();
+    if( code === "KeyR" && playerOnBoard && isPlaying() && !playerLock.frozen ) {
+        if( train.state === "halted" && !route.set ) think("switchHint"); // Le train attend l'aiguillage
+        leaveHalt();
+    }
 });

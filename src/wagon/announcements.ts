@@ -4,91 +4,88 @@ import { hooksRenderLoop } from "./controls/refresh.ts";
 import { train, type TrainState } from "./game/wagon_onRails.ts";
 import { playerOnBoard, playerRoot } from "./player.ts";
 import { doorsUnlocked } from "./train_doors.ts";
-import { playGlitch, playStationChime } from "./audio.ts";
+import { playGlitch } from "./audio.ts";
+import { playJingle, playVoice, voice, voiceBusy, type VoiceId, type VoiceKind } from "./samples.ts";
 
 /*
-    Annonces de gare : un carillon, un bandeau de texte et, si le système possède une voix
-    française INSTALLÉE SUR LA MACHINE, la même phrase prononcée (synthèse vocale du navigateur,
-    aucun fichier son et aucun envoi vers un service en ligne).
+    Annonces de gare : le jingle (public/sons/jingle_sncf.mp3), un sous-titre en bas de l'écran et
+    la voix enregistrée (public/audio/gare_*.mp3 sur le quai, train_*.mp3 à bord), filtrée en
+    haut-parleur avec la réverbération du quai (samples.ts).
 
-    Une annonce, en pleine halle, se détraque : le texte se corrompt, le son bégaie et l'image
-    saute. Elle ne bloque rien et n'ouvre aucun écran (la pause est interdite pendant ce temps).
+    Texte et voix ne se doublent jamais : quand la voix enregistrée est jouée, AUCUN sous-titre
+    n'est affiché (on ne connaît pas mot pour mot le texte du fichier, et l'écran reste léger). Le
+    texte ne sert que de repli quand le fichier est absent. Une annonce ne démarre jamais pendant
+    une pensée (voice.thinking), et une pensée n'interrompt jamais une annonce.
+
+    Repli si un fichier est absent : carillon synthétisé et sous-titre, sans voix. La synthèse vocale
+    du navigateur (speechSynthesis) n'est volontairement PAS utilisée : seules les vraies voix .mp3
+    sont jouées.
+
+    Une annonce, en pleine halle, se détraque UNIQUEMENT SUR LA VOIX (gare_glitch.mp3) : la phrase
+    bégaie, se répète et se coupe (« va parrrrrrtiezjeipzjfizp »). Sans fichier, seul un bégaiement
+    synthétisé (Web Audio) et le sous-titre la remplacent. L'image n'est jamais touchée : aucun effet sur le
+    canvas ni sur la page, le bandeau garde son style. Elle ne bloque rien et n'ouvre aucun écran
+    (la pause est interdite pendant ce temps).
 */
 
 const banner = document.getElementById("announce");
 
-interface Announcement { text:string, duration:number }
+interface Announcement { text:string, duration:number, voice?:VoiceId, kind?:VoiceKind }
 const queue:Announcement[] = [];
 let remaining = 0; // Temps restant de l'annonce affichée (s)
 
-// Voix française locale uniquement : les voix « en ligne » enverraient le texte à un serveur
-function speak(text:string, rate = 0.92):void {
-    if( !("speechSynthesis" in window) ) return;
-    const voice = speechSynthesis.getVoices().find(v => v.localService && v.lang.toLowerCase().startsWith("fr"));
-    if( !voice ) return; // Pas de voix : le carillon et le texte suffisent
-    const sentence = new SpeechSynthesisUtterance(text);
-    sentence.voice  = voice;
-    sentence.lang   = voice.lang;
-    sentence.rate   = rate;
-    sentence.volume = 0.9;
-    speechSynthesis.speak(sentence);
-}
-function hush():void {
-    if( "speechSynthesis" in window ) speechSynthesis.cancel();
-}
-// En pause, la voix se tait
-document.addEventListener("pointerlockchange", () => { if( !isPlaying() ) hush(); });
-
-function announce(text:string):void {
-    queue.push({ text, duration:3 + text.length * 0.055 });
+// Met une annonce en file : texte du sous-titre, fichier de voix et sorte de haut-parleur (facultatifs)
+function announce(text:string, voiceId?:VoiceId, kind:VoiceKind = "gare"):void {
+    queue.push({ text, duration:3 + text.length * 0.055, voice:voiceId, kind });
 }
 
-/* ANNONCE CORROMPUE */
+/* ANNONCE DONT LA VOIX SE DÉTRAQUE */
 const CLEAR   = "Le train numéro 8847 va par";
 const BROKEN  = "Le train numéro ... va parrrrrrtiezjeipzjfizp";
-const SYMBOLS = "#%&/<>=*0123456789zjfpxk";
-const GLITCH_START = 2.4, GLITCH_END = 5.2; // Instants (s) du début et de la fin du détraquement
+let GLITCH_START = 2.4, GLITCH_END = 5.2;  // Instants (s) de la coupure de la voix et de la fin (recalés sur la durée du fichier)
 const GLITCH_Z = 36;                        // Elle se déclenche à l'entrée de la halle
-let glitchTime = -1, glitchDone = false, glitchStep = 0;
+let glitchTime = -1, glitchDone = false, glitchCut = false, glitchFile = false;
 
-// Remplace une partie des caractères par du bruit
-function corrupt(text:string, amount:number):string {
-    return [...text].map(c => c !== " " && Math.random() < amount ? SYMBOLS[Math.floor(Math.random() * SYMBOLS.length)] : c).join("");
-}
 function startGlitch():void {
     glitchDone = true;
     glitchTime = 0;
+    glitchCut  = false;
     queue.length = 0;
     remaining = 0;
-    hush();
+    // Voix enregistrée (jingle puis gare_glitch.mp3) : la coupure tombe au milieu de la phrase
+    const total = playVoice("gare_glitch", "gare");
+    if( total > 0 ) {
+        GLITCH_START = total * 0.6;
+        GLITCH_END   = total + 0.4;
+        glitchFile   = true;
+        shieldPause(GLITCH_END + 3);
+        return;
+    }
+    // Repli sans fichier : jingle ou carillon, puis sous-titre et bégaiement synthétisé (pas de voix)
+    glitchFile   = false;
+    GLITCH_START = 2.4;
+    GLITCH_END   = 5.2;
     shieldPause(GLITCH_END + 3);
-    playStationChime();
-    speak("Le train numéro huit mille huit cent quarante-sept, va parrrrrrrrr", 0.85);
+    playJingle();
 }
 function updateGlitch(dt:number):void {
     glitchTime += dt;
     if( !banner ) return;
+    // Avec le fichier, la voix se détraque seule : aucun texte. Sans fichier (repli), le bandeau
+    // affiche la phrase puis sa version corrompue, une seule fois, sans effet visuel.
     if( glitchTime < GLITCH_START ) {
-        banner.textContent = CLEAR;
+        if( !glitchFile ) banner.textContent = CLEAR;
         return;
     }
-    // Début du détraquement : la voix est coupée net, le son et l'image sautent
-    if( !document.body.classList.contains("glitch") && glitchTime < GLITCH_END ) {
-        document.body.classList.add("glitch");
-        hush();
-        playGlitch();
-    }
-    // Le texte est réécrit 14 fois par seconde, de plus en plus corrompu
-    glitchStep -= dt;
-    if( glitchStep <= 0 ) {
-        glitchStep = 0.07;
-        const progress = (glitchTime - GLITCH_START) / (GLITCH_END - GLITCH_START);
-        const length   = Math.floor(CLEAR.length + progress * 2 * (BROKEN.length - CLEAR.length));
-        banner.textContent = corrupt(BROKEN.slice(0, length), progress > 0.8 ? (progress - 0.8) * 3 : 0);
+    if( !glitchCut ) {
+        glitchCut = true;
+        if( !glitchFile ) {
+            playGlitch(); // Bégaiement synthétisé qui prolonge la voix
+            banner.textContent = BROKEN;
+        }
     }
     if( glitchTime >= GLITCH_END ) {
         glitchTime = -1;
-        document.body.classList.remove("glitch");
         banner.textContent = "";
     }
 }
@@ -96,7 +93,7 @@ function updateGlitch(dt:number):void {
 /* DÉCLENCHEMENTS */
 const WELCOME_AFTER = 12; // Secondes de jeu avant la première annonce
 let played = 0;
-let welcomed = false, released = false;
+let welcomed = false, released = false, closedSaid = false;
 let previous:TrainState = "idle";
 
 hooksRenderLoop.set("announcements", (dt:number) => {
@@ -107,30 +104,47 @@ hooksRenderLoop.set("announcements", (dt:number) => {
 
     if( !welcomed && played > WELCOME_AFTER && onFootBeforeDeparture ) {
         welcomed = true;
-        announce("Mesdames, messieurs, le train 8847 partira voie 6. Éloignez-vous de la bordure du quai.");
+        announce("Mesdames, messieurs, le train 8847 partira voie 6. Éloignez-vous de la bordure du quai.", "gare_accueil");
     }
-    if( !glitchDone && onFootBeforeDeparture && playerRoot.getAbsolutePosition().z > GLITCH_Z ) startGlitch();
+    const here = playerRoot.getAbsolutePosition();
+    // La voix qui se détraque attend la fin d'une éventuelle pensée parlée (jamais deux voix ensemble)
+    if( !glitchDone && onFootBeforeDeparture && here.z > GLITCH_Z && !voiceBusy() && !voice.thinking ) startGlitch();
+    // Près du portail de la voie : annonce de voie fermée (après le détraquement de la halle)
+    if( !closedSaid && glitchDone && glitchTime < 0 && onFootBeforeDeparture && here.z > 40 && here.x < 6 ) {
+        closedSaid = true;
+        announce("Voie fermée. Il est interdit de franchir les barrières.", "gare_voie_fermee");
+    }
     if( !released && doorsUnlocked() ) {
         released = true;
-        announce("Attention au départ. Les portes de la voiture 6 sont ouvertes.");
+        announce("Attention au départ. Les portes de la voiture 6 sont ouvertes.", "train_portes", "train");
     }
     if( train.state !== previous ) {
         previous = train.state;
-        if( train.state === "departing" ) announce("Attention à la fermeture automatique des portes. Attention au départ.");
+        if( train.state === "departing" ) announce("Attention à la fermeture automatique des portes. Attention au départ.", "train_depart", "train");
         if( train.state === "halted" )    announce("Arrêt au dépôt technique. Veuillez patienter.");
-        if( train.state === "arrived" )   announce("Terminus. Tous les voyageurs sont invités à descendre.");
+        if( train.state === "arrived" )   announce("Terminus. Tous les voyageurs sont invités à descendre.", "train_terminus", "train");
     }
 
+    // Tant qu'une annonce est affichée ou attend, les pensées parlées patientent (voir narrative.ts)
+    voice.announcing = glitchTime >= 0 || remaining > 0 || queue.length > 0;
     if( glitchTime >= 0 ) {
         updateGlitch(dt);
         return; // Les annonces suivantes attendent la fin
     }
     remaining -= dt;
     if( remaining > 0 || !banner ) return;
+    banner.textContent = "";
+    if( voiceBusy() || voice.thinking ) return; // Une pensée est en cours : l'annonce attend sa fin
     const next = queue.shift();
-    banner.textContent = next?.text ?? "";
     if( !next ) return;
     remaining = next.duration;
-    playStationChime();
-    speak(next.text);
+    // Voix enregistrée : le sous-titre reste le temps de la phrase (jingle compris pour le quai)
+    const length = next.voice ? playVoice(next.voice, next.kind ?? "gare") : 0;
+    if( length > 0 ) {
+        remaining = length + 0.8; // Voix seule : le bandeau reste vide
+        return;
+    }
+    // Repli sans fichier : sous-titre et jingle (ou carillon), sans voix de synthèse
+    banner.textContent = next.text;
+    playJingle();
 });

@@ -5,10 +5,12 @@ import { endGame } from "./controls/mouse.ts";
 import { createSign } from "./signage.ts";
 import { playChime } from "./audio.ts";
 import { playerLock } from "./player.ts";
+import { startFinale } from "./collapse.ts";
 
 /*
     Fin de partie : après la lecture du billet trouvé dans la consigne, l'écran de la salle
-    d'arrivée passe de « Retard » à « En partance », puis l'image se fige.
+    d'arrivée passe de « Retard » à « En partance ». Le décor s'effondre alors autour du voyageur
+    et l'ombre apparaît face à lui (collapse.ts), puis l'écran final fige la partie.
 */
 
 const { ARRIVAL } = STATION;
@@ -38,8 +40,9 @@ export function triggerEnding():void {
     leaving.setEnabled(true);
     playerLock.frozen = true;
     playChime();
-    // On laisse le temps de lire l'écran dans la gare avant de figer la partie
-    window.setTimeout(() => {
+    // L'écran affiche « En partance. », puis le décor s'effondre et l'ombre se tient face au
+    // voyageur (collapse.ts). Ce n'est qu'ensuite que la partie se fige sur l'écran final.
+    startFinale(() => {
         endGame();
         const overlay = document.getElementById("ending");
         if( overlay ) overlay.hidden = false;
@@ -48,5 +51,5 @@ export function triggerEnding():void {
         const restart = document.getElementById("restart");
         restart?.addEventListener("click", () => window.location.reload());
         restart?.focus();
-    }, 4500);
+    });
 }

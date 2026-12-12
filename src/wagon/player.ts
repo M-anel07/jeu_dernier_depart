@@ -7,6 +7,7 @@ import { hooksKeyboard, hooksKeyPress, type Keys } from "./controls/keyboard.ts"
 import { isWalkable, wagonRoot } from "./wagon.ts";
 import { STATION, WAGON } from "./config.ts";
 import { setPrompt } from "./hud.ts";
+import { setFootsteps } from "./samples.ts";
 
 /*
     Le voyageur de la place 42, vu en première personne (FPS) EN PERMANENCE : marche,
@@ -25,8 +26,9 @@ import { setPrompt } from "./hud.ts";
 const { MOUSE_SENSITIVITY, PITCH_MIN, PITCH_MAX, MOVE_SPEED, RUN_MULTIPLIER, ACCELERATION, GRAVITY, JUMP_SPEED, CLIMB_TIME } = CONTROLS;
 const { DIAMETER, HEIGHT, EYE_HEIGHT, SEATED_EYE, INITIAL_POS, INITIAL_YAW, INITIAL_PITCH, FOV, NEAR_CLIP, BOB_FREQUENCY, BOB_AMPLITUDE } = PLAYER;
 // États
-// frozen : le joueur examine un objet ; bag : le sac est ouvert. Dans les deux cas il ne marche pas
-export const playerLock = { frozen:false, bag:false };
+// frozen : le joueur examine un objet ; bag : le sac est ouvert. Dans les deux cas il ne marche pas.
+// suspended : fin du jeu (collapse.ts), le décor s'effondre ; plus de gravité, le voyageur reste en l'air
+export const playerLock = { frozen:false, bag:false, suspended:false };
 export let playerSeated  = false; // Assis dans la voiture 6
 export let playerReady   = false;
 export let playerOnBoard = false;
@@ -90,6 +92,13 @@ function canClimb():boolean {
 function movePlayer(keys:Keys, dt:number):void {
     dt = Math.min(dt, 0.1);       // Protection contre un énorme dt (onglet en arrière-plan)
 
+    // Fin du jeu : le sol disparaît, mais le voyageur ne tombe pas (et n'est pas replacé au début du quai)
+    if( playerLock.suspended ) {
+        velocity.setAll(0);
+        verticalSpeed = 0;
+        setFootsteps(null, 0);
+        return;
+    }
     setPrompt("climb", climbing < 0 && canClimb() ? "Espace : remonter sur le quai" : "");
     if( climbing >= 0 ) {
         // Deux temps : on monte à la hauteur du quai, puis on bascule dessus
@@ -101,6 +110,7 @@ function movePlayer(keys:Keys, dt:number):void {
             climbFrom.z,
         );
         if( climbing === 1 ) { climbing = -1; stopMotion(); }
+        setFootsteps(null, 0); // Pendant l'escalade, le joueur ne marche pas
         return;
     }
 
@@ -137,6 +147,7 @@ function movePlayer(keys:Keys, dt:number):void {
     // À bord : playerRoot est ENFANT du wagon, sa position et ses vitesses sont donc LOCALES.
     // On avance axe par axe pour pouvoir glisser le long des sièges.
     if( playerOnBoard ) {
+        setFootsteps(null, 0); // À bord : pas de bruit de pas sur les dalles ni le ballast
         // La hauteur des yeux rejoint en douceur la position assise ou debout
         const eye = playerSeated ? SEATED_EYE : EYE_HEIGHT;
         cameraPivot.position.y += (eye - cameraPivot.position.y) * (1 - Math.exp(-8 * dt));
@@ -186,6 +197,11 @@ function movePlayer(keys:Keys, dt:number):void {
     if( groundedFor > 0 ) bobPhase += horizontalSpeed * dt * BOB_FREQUENCY * Math.PI; // Pas de balancement en l'air
     const bobAmount = Math.min(horizontalSpeed / MOVE_SPEED, 1.5) * BOB_AMPLITUDE;
     cameraPivot.position.y = EYE_HEIGHT + Math.sin(bobPhase) * bobAmount;
+
+    // 8. Bruit des pas (fichiers pas_quai / pas_rails de samples.ts) : seulement au sol, à pied.
+    //    Sur la voie (plus bas que le quai) c'est le ballast ; sinon, les dalles du quai.
+    const surface = groundedFor > 0 ? (playerRoot.position.y < QUAY_Y - 0.3 ? "rails" : "quai") : null;
+    setFootsteps(surface, horizontalSpeed / MOVE_SPEED);
 }
 
 /* REGARD (souris) */

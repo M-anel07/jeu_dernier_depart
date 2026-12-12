@@ -4,8 +4,10 @@ import { isPlaying } from "./controls/mouse.ts";
 import { hooksRenderLoop } from "./controls/refresh.ts";
 import { train } from "./game/wagon_onRails.ts";
 import { TUNNEL_START_DISTANCE } from "./night_decor.ts";
+import { isHolding } from "./hands.ts";
 import { playerOnBoard, playerRoot } from "./player.ts";
 import { doorsUnlocked } from "./train_doors.ts";
+import { playVoice, voice, voiceBusy, type VoiceId } from "./samples.ts";
 
 /*
     Fil narratif à la première personne. Le voyageur arrive sur le quai pour prendre son train :
@@ -13,7 +15,14 @@ import { doorsUnlocked } from "./train_doors.ts";
     remise en service, freins), toujours comme l'affaire d'autres que lui. Il ne comprend qu'au
     billet final qu'il y a laissé la vie : aucune pensée ne doit le dire avant.
 
-    Ses pensées s'affichent en sous-titre (chacune une seule fois). Ce n'est ni un écran de
+    Ses pensées sont dites ou écrites, jamais les deux :
+    - toutes ont une voix intérieure (public/audio/pensee_*.mp3, voir VOICES) : on n'affiche alors AUCUN
+      texte, pour ne pas montrer une phrase différente de celle qu'on entend ;
+    - seul le repli (fichier absent, pas encore généré) affiche le sous-titre en bas de l'écran, espacé
+      d'au moins CAPTION_GAP secondes, un seul à la fois (le plus récent remplace les plus anciens),
+      jamais pendant une annonce, jamais par-dessus un document tenu en main (il attend qu'il
+      soit rangé). Aucune voix de synthèse du navigateur n'est utilisée.
+    Une pensée ne démarre jamais pendant une annonce de gare, et inversement. Ce n'est ni un écran de
     pause ni un menu : le jeu continue et la souris reste capturée.
 */
 
@@ -47,19 +56,69 @@ const THOUGHTS = {
     tunnel    : "Les freins de la voiture 6. C'est sûrement ici qu'ils ont lâché.",
     terminus  : "Le terminus. La consigne 42 est ouverte pour moi.",
     last      : "Voyageur inconnu. C'est moi. Je suis mort dans ce train.",
+    // Salle des machines : l'aiguillage et le mur de l'équipe
+    switchHint: "Le train ne repartira pas avant que l'aiguillage soit réglé. Le levier est sur le quai.",
+    switch    : "L'aiguillage est réglé. La voie du tunnel est libre.",
+    photos    : "Leurs visages, sur ce mur. L'un d'eux a prévenu, encore et encore.",
 };
 export type Thought = keyof typeof THOUGHTS;
+
+// Fichier de voix intérieure de chaque pensée (public/audio/<nom>.mp3).
+// Les cinq premiers fichiers existent déjà ; les autres sont produits par `npm run voix`
+// (scripts/generer_voix.mjs), qui lit CE tableau ligne par ligne : gardez une pensée par ligne.
+const VOICES:Record<Thought, VoiceId> = {
+    arrive   : "pensee_quai",
+    mine     : "pensee_mine",
+    guide    : "pensee_guide",
+    quiet    : "pensee_quiet",
+    barrier  : "pensee_voie_fermee",
+    steps    : "pensee_steps",
+    press    : "pensee_accident_2024",
+    memorial : "pensee_memorial",
+    time     : "pensee_time",
+    announce : "pensee_announce",
+    luggage  : "pensee_luggage",
+    memo     : "pensee_memo",
+    bell     : "pensee_cloche",
+    rule     : "pensee_rule",
+    train    : "pensee_train",
+    locked   : "pensee_locked",
+    sealed   : "pensee_sealed",
+    seat     : "pensee_seat",
+    ticket   : "pensee_ticket",
+    sit      : "pensee_sit",
+    depot    : "pensee_depot",
+    report   : "pensee_report",
+    postit   : "pensee_postit",
+    tunnel   : "pensee_tunnel",
+    terminus : "pensee_terminus",
+    switchHint: "pensee_switchhint",
+    switch   : "pensee_switch",
+    photos   : "pensee_photos",
+    last     : "pensee_billet_final",
+};
 
 const box = document.getElementById("thought");
 const heard = new Set<Thought>();
 const queue:Thought[] = [];
 let remaining = 0; // Temps d'affichage restant de la pensée courante (s)
+const CAPTION_GAP = 14; // Délai minimal entre deux sous-titres de repli (s)
+const VOICE_GAP   = 5;  // Silence minimal entre la fin d'une voix intérieure et la suivante (s)
+const ESSENTIAL:Thought[] = ["press", "barrier", "bell", "last"]; // Jamais abandonnées quand la file déborde
+let sinceCaption = CAPTION_GAP; // Temps écoulé depuis la dernière pensée (écrite ou dite)
 
 // Ajoute une pensée à la file (ignorée si elle a déjà été dite)
 export function think(id:Thought):void {
     if( heard.has(id) ) return;
     heard.add(id);
     queue.push(id);
+    // File trop longue (le joueur a avancé plus vite que les voix) : on abandonne les plus anciennes
+    // pensées secondaires plutôt que de les enchaîner en retard
+    while( queue.length > 3 ) {
+        const stale = queue.findIndex(other => !ESSENTIAL.includes(other));
+        if( stale < 0 ) break;
+        queue.splice(stale, 1);
+    }
 }
 
 /* PENSÉES LIÉES AU LIEU : le long du parcours à pied, du sud (z = −37) vers la halle */
@@ -100,10 +159,32 @@ hooksRenderLoop.set("narrative", (dt:number) => {
         if( train.state === "arrived" ) think("terminus");
     }
 
-    // Affichage des pensées l'une après l'autre
-    remaining -= dt;
+    // Une pensée à la fois : voix intérieure ou sous-titre, jamais avec une annonce
+    sinceCaption += dt;
+    remaining    -= dt;
+    voice.thinking = remaining > 0;
     if( remaining > 0 || !box ) return;
-    const next = queue.shift();
-    box.textContent = next ? THOUGHTS[next] : "";
-    remaining = next ? 2 + THOUGHTS[next].length * 0.045 : 0;
+    box.textContent = "";
+    if( voice.announcing || voiceBusy() ) return;
+
+    // 1. Pensée avec voix : on la dit, sans texte. Une voix attend VOICE_GAP secondes de silence
+    //    après la précédente ; les pensées essentielles passent en premier.
+    const spoken = Math.max(0, queue.findIndex(id => ESSENTIAL.includes(id)));
+    if( queue.length && sinceCaption >= VOICE_GAP ) {
+        const length = playVoice(VOICES[queue[spoken]], "pensee");
+        if( length > 0 ) {
+            queue.splice(spoken, 1);
+            remaining    = length + 0.6;
+            sinceCaption = -(length + 0.6); // Le silence se compte à partir de la FIN de la voix
+            return;
+        }
+        // Fichier absent (voix pas encore générée) : repli sur le sous-titre ci-dessous
+    }
+    // 2. Pensée écrite : jamais sur un document tenu en main, espacée, une seule (la plus récente)
+    if( isHolding() || sinceCaption < CAPTION_GAP || !queue.length ) return;
+    const id = queue[queue.length - 1];
+    queue.length = 0; // Les plus anciennes sont abandonnées plutôt que d'être enchaînées
+    box.textContent = THOUGHTS[id];
+    remaining    = 2 + THOUGHTS[id].length * 0.045;
+    sinceCaption = 0;
 });

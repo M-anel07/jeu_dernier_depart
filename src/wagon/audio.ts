@@ -1,7 +1,10 @@
 // src/wagon/audio.ts
 import { isPlaying } from "./controls/mouse.ts";
 /*
-    Ambiances et bruitages 100 % SYNTHÉTISÉS avec la Web Audio API (aucun fichier son).
+    Ambiances et bruitages SYNTHÉTISÉS avec la Web Audio API. Les bruitages de la cloche, de la porte
+    du train, du levier et du sac restent entièrement procéduraux. Les fichiers de voix et d'ambiance
+    (public/audio et public/sons) sont lus par samples.ts, qui réutilise le contexte et la sortie
+    créés ici.
 
     Deux briques suffisent :
     - un « bruit blanc » (échantillons aléatoires) passé dans un filtre : souffle, vent,
@@ -18,6 +21,15 @@ let context:AudioContext | null = null;
 let master:GainNode;
 let noiseBuffer:AudioBuffer;
 let air:Loop, wind:Loop, drone:Loop, buzz:Loop, rumble:Loop;
+const readyHooks:(() => void)[] = []; // Appelés une fois le contexte créé (chargement des fichiers sonores)
+
+// Contexte et sortie principale, partagés avec samples.ts (null avant le premier geste du joueur)
+export function audioContext():AudioContext | null { return context; }
+export function audioOutput():GainNode { return master; }
+// Enregistre une fonction à exécuter dès que le contexte audio existe (tout de suite s'il existe déjà)
+export function onAudioReady(hook:() => void):void {
+    if( context ) hook(); else readyHooks.push(hook);
+}
 
 // Source de bruit blanc en boucle
 function noiseSource():AudioBufferSourceNode {
@@ -76,6 +88,7 @@ function init():void {
     rumble = noiseLoop("lowpass", 140, 0);                 // Roulement du train
     drone  = toneLoop("sine", [55, 58.3, 110.7], 300);     // Nappe grave et dissonante
     buzz   = toneLoop("sawtooth", [100], 900);             // Bourdonnement des néons
+    for (const hook of readyHooks.splice(0)) hook();       // Fichiers sonores : chargement maintenant
 }
 
 // Premier geste : création ; pause (souris libérée) : suspension

@@ -3,13 +3,16 @@ import { Color3, MeshBuilder, Vector3, type AbstractMesh, type Mesh } from "@bab
 import { highlightLayer, scene } from "./base.ts";
 import { LOCKER, PALETTE, STATION, WAGON } from "./config.ts";
 import { hooksKeyPress } from "./controls/keyboard.ts";
-import { hooksMouseClick, isPlaying } from "./controls/mouse.ts";
+import { isPlaying } from "./controls/mouse.ts";
 import { hooksRenderLoop } from "./controls/refresh.ts";
 import { holdDocument, isHolding, putAway, type Document } from "./hands.ts";
 import { setPrompt } from "./hud.ts";
 import { createMaterial, seededRandom } from "./materials.ts";
 import { agedTicket, wornTicket } from "./wear.ts";
 import { think } from "./narrative.ts";
+import { playFlashback } from "./flashback.ts";
+import { drawTeamWall, teamWallPosition, teamWallMeshes } from "./depot_wall.ts";
+import { switchPosition, switchVisuals, throwSwitch } from "./switches.ts";
 import { bellMeshes, bellPosition, ringBell, showDeparture } from "./props.ts";
 import { postIt, postItPosition } from "./clues.ts";
 import { suitcaseModel } from "./environment.ts";
@@ -17,7 +20,7 @@ import { triggerEnding } from "./ending.ts";
 import { playerCamera, playerLock, playerOnBoard, playerRoot, playerSeated, sitDown, standUp } from "./player.ts";
 import { isBagOpen, keep, selectInBag, takeFromBag, toggleBag } from "./inventory.ts";
 import { memo, memoPosition, newspaper, newspaperPosition } from "./trail.ts";
-import { train } from "./game/wagon_onRails.ts";
+import { route, train } from "./game/wagon_onRails.ts";
 import { leverItem } from "./game/lever_controls.ts";
 import { doorPrompt, haltPrompt, useDoor } from "./game/wagon_player_collision.ts";
 import { addClue } from "./inquiry.ts";
@@ -31,7 +34,7 @@ import { addToZones } from "./zones.ts";
 
     Une seule touche pour agir : E (prendre, lire, ranger, s'asseoir, monter). Il suffit de regarder
     à peu près l'objet. Tout ce qui est lu reste dans le sac, ouvert avec I.
-    Le clic ne sert plus qu'au levier (levier « cliquable »), sans être nécessaire.
+    Aucune action ne dépend du clic souris (le clic ne sert qu'à capturer ou reprendre la souris).
 */
 
 const INK = "#111827";
@@ -121,6 +124,12 @@ const LUGGAGE:Document = {
         { text:"Voiture 6.",       size:0.2, color:INK, weight:700, align:"center" },
         { text:"\u00a0",          size:0.3 }, // Place réservée au nom, dessiné par scratchedName()
     ],
+};
+// Photos de l'équipe de maintenance : le mur du dépôt, en plus petit entre les mains du voyageur
+const TEAM_PHOTOS:Document = {
+    background:"#6b5236",
+    decorate  :drawTeamWall,
+    lines     :[],
 };
 // Le billet final, trouvé dans la consigne
 const LAST_TICKET:Document = {
@@ -263,6 +272,7 @@ const items:Interactable[] = [
             ticketMesh.setEnabled(false);
             read("Billet de la place 42", TICKET);
             think("ticket");
+            playFlashback("place42"); // Souvenir bref : le haut du siège et l'heure figée
         },
     },
     {
@@ -270,7 +280,7 @@ const items:Interactable[] = [
         visuals  : [newspaper],
         label    : "E : lire le journal",
         available: () => !playerOnBoard,
-        use      : () => { read("Journal du 9 novembre 2024", PRESS); addClue("journal"); think("press"); },
+        use      : () => { read("Journal du 9 novembre 2024", PRESS); addClue("journal"); think("press"); playFlashback("accident"); },
     },
     {
         hitbox   : hitbox("interactions.memo.hit", 0.55, memoPosition),
@@ -299,14 +309,32 @@ const items:Interactable[] = [
         visuals  : [report],
         label    : "E : lire le rapport de maintenance",
         available: () => !playerOnBoard,
-        use      : () => { read("Rapport de maintenance", REPORT); think("report"); },
+        use      : () => { read("Rapport de maintenance", REPORT); think("report"); playFlashback("freins"); },
     },
     {
         hitbox   : hitbox("interactions.postit.hit", 0.55, postItPosition),
         visuals  : [postIt],
         label    : "E : lire le post-it",
         available: () => !playerOnBoard,
-        use      : () => { read("Post-it", NOTE); think("postit"); },
+        use      : () => { read("Post-it", NOTE); think("postit"); playFlashback("avertissement"); },
+    },
+    {
+        // Mur de l'équipe de maintenance (salle des machines) : on examine les photos
+        hitbox   : hitbox("interactions.team.hit", 1.6, teamWallPosition),
+        visuals  : teamWallMeshes,
+        label    : "E : examiner les photos de l'équipe",
+        reach    : 5,
+        available: () => !playerOnBoard,
+        use      : () => { read("Photos de l'équipe", TEAM_PHOTOS); think("photos"); playFlashback("equipe"); },
+    },
+    {
+        // Levier d'aiguillage de la halte : sans lui, le train ne repart pas vers le tunnel (switches.ts)
+        hitbox   : hitbox("interactions.switch.hit", 1.1, switchPosition.add(new Vector3(0, 0.8, 0))),
+        visuals  : switchVisuals,
+        label    : () => route.set ? "Aiguillage réglé sur le tunnel" : "E : régler l'aiguillage sur le tunnel",
+        reach    : 3.2,
+        available: () => !playerOnBoard && train.state === "halted",
+        use      : () => { if( !route.set ) { throwSwitch(); think("switch"); } },
     },
     {
         hitbox   : hitbox("interactions.locker.hit", 1.2, LOCKER.POSITION.add(new Vector3(-0.2, 0.9, 0))),
@@ -367,11 +395,6 @@ hooksRenderLoop.set("interactions.aim", () => {
         : isHolding()           ? "E : ranger dans le sac"
         : label ?? (playerSeated ? "E : se lever" : doorPrompt());
     setPrompt("interactions", [haltPrompt(), action].filter(Boolean).join("  ·  "));
-});
-
-// Le levier reste cliquable ; tout le reste se fait avec E
-hooksMouseClick.set("interactions.click", () => {
-    if( target === leverItem ) leverItem.use();
 });
 
 // Choix dans le sac : flèches ou Q / D (codes physiques)

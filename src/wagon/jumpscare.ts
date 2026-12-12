@@ -10,7 +10,9 @@ import { GHOST_COLOR, TUNNEL_START_DISTANCE } from "./night_decor.ts";
 import { cameraPivot, playerCamera, playerOnBoard, playerRoot } from "./player.ts";
 import { createSilhouette } from "./silhouette.ts";
 import { isHolding } from "./hands.ts";
+import { flashbackActive } from "./flashback.ts";
 import { wagonRoot } from "./wagon.ts";
+import { playShot } from "./samples.ts";
 import { playDoorSlam, playElectricCrack, playMetalHit, playNeonSnap, playScreech, playStinger } from "./audio.ts";
 
 /*
@@ -83,12 +85,13 @@ hooksRenderLoop.set("jumpscare", (dt:number) => {
     if( !isPlaying() ) return;
     cooldown -= dt;
     if( isHolding() ) cooldown = Math.max(cooldown, 1); // Pas de frayeur pendant la lecture
+    if( flashbackActive() ) cooldown = Math.max(cooldown, 2); // Ni pendant un souvenir (flashback.ts)
 
     if( !neonDone && cooldown <= 0 && walkingToTrain() ) {
         neonDone = true;
         neonTime = 0;
         beginScare(RECOVER);
-        playNeonSnap();
+        if( !playShot("neon", 0.9, 2.5) ) playNeonSnap(); // Fichier neon_claque.mp3, sinon claquement synthétisé
         playElectricCrack();
         window.setTimeout(() => playDoorSlam(), 450); // Une porte claque dans le noir
     }

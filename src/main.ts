@@ -40,6 +40,8 @@ import "./wagon/lamps.ts";       // Éclairage d'appoint du quai (sans lumière 
 import "./wagon/trail.ts";       // Indices découverts à pied avant d'atteindre la rame
 import "./wagon/decay.ts";       // Crasse, moisissures et fissures de la gare abandonnée
 import "./wagon/props.ts";       // Modèles .glb animés : horloge, barrière, cloche
+import "./wagon/depot_wall.ts";  // Mur de photos de l'équipe et mots du problème (salle des machines)
+import "./wagon/switches.ts";    // Levier d'aiguillage du dépôt : le train attend qu'il soit réglé
 import "./wagon/door.ts";
 import "./wagon/barricade.ts";   // Portail et garde-corps qui ferment l'accès à pied à la rame
 import "./wagon/gare.ts";        // Marquise, guichets, repères de quai : une vraie gare
@@ -59,6 +61,7 @@ import "./wagon/game/wagon_player_collision.ts"; // Importe locker.ts (consigne 
 import "./wagon/night_decor.ts";
 import "./wagon/wind.ts";
 // Objets à examiner, récit et frayeurs
+import "./wagon/flashback.ts";    // Souvenirs brefs sur les preuves clés (première personne)
 import "./wagon/narrative.ts";    // Pensées du voyageur au fil de la découverte
 import "./wagon/interactions.ts"; // Billet, valise, cloche, consigne (importe hands.ts)
 import "./wagon/jumpscare.ts";

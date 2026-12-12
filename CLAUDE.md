@@ -31,7 +31,7 @@ Ce projet est un jeu d'exploration narratif 3D en **TypeScript (`.ts`)** sous **
 ### Déroulé du gameplay & Textes exacts à afficher (UI sobre / Textures dynamiques)
 
 1. **Départ (Quai & Rame 8847) :**
-   - Le joueur se déplace sur le quai (clavier ZQSD/Flèches + souris), sonne la **cloche** pour libérer les portes, monte dans le wagon (`Voiture 6`, `Place 42`), ramasse le billet et, son enquête faite, actionne le **levier d'arrêt d'urgence** (touche E ou clic, animé).
+   - Le joueur se déplace sur le quai (clavier ZQSD/Flèches + souris), sonne la **cloche** pour libérer les portes, monte dans le wagon (`Voiture 6`, `Place 42`), ramasse le billet et, son enquête faite, actionne le **levier d'arrêt d'urgence** (touche E, animé).
    - Le levier ouvre la **porte/grille de sécurité** et met le wagon en mouvement fluide sur les rails.
    - *Textes :* Plaque `Voiture 6` · Étiquette siège `Place 42` · Plaque levier `ARRÊT D'URGENCE. Ne pas actionner hors incident.` · Écran quai `Train 8847. Départ 23:47. Retard.`
 2. **Trois zones / embranchements (un choix via levier d'aiguillage ou parcours séquentiel des 3 décors) :**
@@ -69,7 +69,7 @@ Ce projet est un jeu d'exploration narratif 3D en **TypeScript (`.ts`)** sous **
 
 ### Vue et déplacements
 - Vue **100 % à la première personne (FPS)**, en permanence. Aucun changement de caméra ne doit annoncer une frayeur.
-- ZQSD/WASD + flèches ; **Espace** : saut (gravité, collisions) ; **E** : toute action (lire, ranger, sonner, levier, monter, descendre, s'asseoir, se lever), en regardant à peu près l'objet ; **I** : le sac. Une seule touche par action. Le clic ne sert qu'au levier (levier cliquable du barème) et n'est jamais obligatoire.
+- ZQSD/WASD + flèches ; **Espace** : saut (gravité, collisions) ; **E** : toute action (lire, ranger, sonner, levier, monter, descendre, s'asseoir, se lever), en regardant à peu près l'objet ; **I** : le sac. Une seule touche par action. Aucune action ne dépend du clic souris (il ne sert qu'à capturer ou reprendre la souris) ; le levier reste « cliquable » au sens de la zone de visée et s'actionne avec E.
 - **Le bord du quai est libre jusqu'au barrage** : on peut descendre sur les **deux voies** ; **Espace** près du bord pour remonter. Des barrières invisibles bornent seulement les voies et la zone de la rame.
 - `playerRoot.parent = wagonRoot` à bord, `null` à terre.
 
@@ -83,7 +83,7 @@ Ce projet est un jeu d'exploration narratif 3D en **TypeScript (`.ts`)** sous **
 ### Ambiance de nuit
 - Tags du fil rouge (`8847`, `23:47`, `VOITURE 6`, `Ils ont dit que ça tiendrait.`, `Je ne suis jamais descendu.`) sur le quai, les rames et le tunnel.
 - Ombres passantes au loin, coups de vent (poussière, papiers, enseignes suspendues).
-- Sons **uniquement synthétisés** avec la Web Audio API (`audio.ts`). Seule exception : la voix des annonces, dite par la synthèse vocale du navigateur avec une voix française **locale** (aucun fichier son, aucun service en ligne).
+- Sons : bruitages **synthétisés** avec la Web Audio API (`audio.ts`) pour la cloche, la porte du train, le levier et le sac (à conserver tels quels), et fichiers de `public/audio/` et `public/sons/` lus par `samples.ts` (voir §2 septies).
 
 ### Jump scares (`jumpscare.ts`)
 - **Une seule fois chacun par partie**, sans Game Over ni blocage.
@@ -142,7 +142,7 @@ Ce projet est un jeu d'exploration narratif 3D en **TypeScript (`.ts`)** sous **
 - **Vraie gare** (`gare.ts`) : marquise à lambrequin, soubassement peint, plaques `VALMONT`, repères de quai A à H, ligne de sécurité, composteurs, guichets fermés, colonnes et galerie, tableau des départs. Instances, aucune lumière ajoutée.
 - **L'ombre** (`stalker.ts`, `STALKER`) : elle se tient là et regarde, yeux pâles ; elle avance quand on ne la regarde pas, tremble puis s'efface quand on la fixe, revient plus près, parfois dans le dos. Battements de cœur et voile sombre. Présence et non jump scare : ni éclair, ni son strident, ni tremblement de caméra ; aucun blocage, aucun écran.
 - **S'asseoir** : sur les sièges libres de la voiture 6 (dont la place 42 une fois le billet ramassé), vue à la première personne assise ; **E** pour se relever.
-- **Annonces** (`announcements.ts`) : bandeau, carillon et voix (`Attention au départ`, `Attention à la fermeture automatique des portes`...). À l'entrée de la halle, une annonce se détraque (`Le train numéro ... va parrrrrrtiezjeipzjfizp`) : texte corrompu, son haché, image qui saute (désactivée avec `prefers-reduced-motion`), sans pause ni écran.
+- **Annonces** (`announcements.ts`) : bandeau, carillon et voix (`Attention au départ`, `Attention à la fermeture automatique des portes`...). À l'entrée de la halle, une annonce se détraque (`Le train numéro ... va parrrrrrtiezjeipzjfizp`) UNIQUEMENT sur la voix (voir §2 sexies), sans effet d'image, sans pause ni écran.
 
 ---
 
@@ -154,7 +154,7 @@ Ce projet est un jeu d'exploration narratif 3D en **TypeScript (`.ts`)** sous **
 | **Caméra & Wagon** | `wagon.ts` + `wagon_onRails.ts` : wagon designé dans le thème moderne (sièges, fenêtres, barres inox, plaque Voiture 6 / Place 42). Condition claire pour monter/descendre (`E` ou zone d'accès) avec parenting propre du joueur au wagon (`player.parent = wagon`). |
 | **Rails complexes (Path + Extrusion)** | `rails.ts` : **Supprimer le tracé du cours.** Créer un **nouveau tracé complexe** (`Curve3.CreateCatmullRomSpline` + `Path3D`) avec courbes, dénivelé doux et embranchements, puis générer les rails en 3D par **extrusion** (`MeshBuilder.ExtrudeShape` / `ExtrudeShapeCustom`) + traverses instanciées. Zéro bug de trajectoire ou de collision. |
 | **Levier & Porte** | `lever.ts` + `door.ts` : porte/grille placée entre le début et la fin, ouverte par un levier **cliquable, animé** (rotation fluide) et accessible. |
-| **Assets `.glb` importés & animés** | `props.ts` + `models.ts` : `./horloge.glb` (balancement, aiguilles bloquées avant 23:47 ; le cadran du modèle est déjà chiffré), `./barriere.glb` (feux alternés, panneau secoué), `./cloche.glb` (oscillation, E ou clic : oscillation amortie, son, **libère les portes de la voiture 6**, voyant `Train 8847. 23:47.`, horloge à 23:47, freinage lointain). |
+| **Assets `.glb` importés & animés** | `props.ts` + `models.ts` : `./horloge.glb` (balancement, aiguilles bloquées avant 23:47 ; le cadran du modèle est déjà chiffré), `./barriere.glb` (feux alternés, panneau secoué), `./cloche.glb` (oscillation, E : oscillation amortie, son, **libère les portes de la voiture 6**, voyant `Train 8847. 23:47.`, horloge à 23:47, freinage lointain). |
 | **Interaction autre que le levier** | `interactions.ts` : système de raycasting + réticule central permettant d'examiner les indices (valise, rapport de maintenance, billet de la consigne, cloche de départ) via un panneau UI sobre (`BABYLON.GUI`), en plus de monter/descendre du wagon. |
 | **20+ décorations (4+ modèles)** | `environment.ts` : générer **au moins 24 objets** répartis sur **8 modèles distincts** optimisés via `createInstance()` : M1 Bancs de quai (4), M2 Mâts signalétiques voie 6/8847 (4), M3 Poubelles Vigipirate (3), M4 Valises abandonnées (3), M5 Barrières de chantier Vauban (4), M6 Blocs de consignes métalliques (2), M7 Établis & fûts d'atelier (3), M8 Luminaires néons suspendus (4). |
 | **2+ sources de lumière** | `lights.ts` / `atmosphere.ts` : (1) Néons de quai (`PointLight`) dont un grésille aléatoirement, (2) Phares avant du train (`SpotLight` avec ombres), (3) Balise rouge d'urgence pulsative (`PointLight`), (4) Spot d'atelier, + brouillard exponentiel (`FOGMODE_EXP2`). |
@@ -172,3 +172,54 @@ Ce projet est un jeu d'exploration narratif 3D en **TypeScript (`.ts`)** sous **
 5. **Étape 5 - Décorations (24+ instances), Particules & Élément au loin :** Peupler les 3 zones avec les 8 modèles instanciés, la verrière lointaine et les particules.
 6. **Étape 6 - Interactions, modèles `.glb` & UI Finale :** Intégrer la lecture des indices, les trois modèles animés, la consigne et l'écran de fin `Train 8847. En partance.`.
 7. **Étape 7 - Vérification Build :** Exécuter `npm run build`, corriger toute erreur TypeScript et vérifier que `build/index.html` tourne sans erreur.
+
+---
+
+## 2 sexies. Annonce détraquée (voix seule) et zones bloquées
+
+- **Glitch sur la voix uniquement** (`announcements.ts`) : l'annonce `Le train numéro ... va parrrrrrtiezjeipzjfizp` se détraque dans l'enregistrement `gare_glitch.mp3` (repli sans fichier : sous-titre et bégaiement synthétisé de `audio.ts`, jamais de voix de synthèse du navigateur). Aucun effet sur le canvas ni sur la page (plus de classe CSS `glitch`), le bandeau garde son style. La pause reste interdite pendant ce temps.
+- **Zones bloquées** (murs invisibles `barrier()` de `station.ts`, plus hauts qu'un saut) :
+  1. `spawn.zone1` : derrière le point d'apparition (quai sud).
+  2. `spawn.zone2` : bord du quai fermé autour du point d'apparition, pour ne pas tomber sur la voie ni sortir du parcours dès le départ.
+  3. `rails.zone3.gate` et `rails.zone3.edge` : accès aux rails au niveau de la rame (portail et bord du quai jusqu'au pignon nord).
+  Entre la zone 2 et la zone 3, le bord du quai reste libre : on descend sur les voies et on remonte avec Espace. Les autres bornes (`track.barrier.*`, `quai.barrier.north`) délimitent seulement la voie.
+
+---
+
+## 2 septies. Voix, sons enregistrés et sous-titres
+
+- **Fichiers** (`samples.ts`, chemins relatifs `./audio/...` et `./sons/...`, décodés au premier geste du joueur) :
+  - `public/audio/` : annonces de quai `gare_accueil`, `gare_voie_fermee`, `gare_glitch` ; annonces à bord `train_depart`, `train_portes`, `train_terminus` ; voix intérieure `pensee_quai`, `pensee_voie_fermee`, `pensee_accident_2024`, `pensee_cloche`, `pensee_billet_final`.
+  - `public/sons/` : `jingle_sncf` (avant chaque annonce de gare), `ambiance_gare_nuit` (boucle de fond), `neon_claque` (jump scare 1), `pas_quai` et `pas_rails` (boucle des pas selon le sol).
+- **Un seul canal de voix** : jamais deux voix en même temps. Les annonces de quai passent par un filtre haut-parleur et une réverbération de halle ; les annonces à bord sont plus sèches ; la voix intérieure est proche et voilée. Une pensée parlée attend la fin des annonces (`voice.announcing`).
+- **Glitch** : seule `gare_glitch.mp3` se détraque, sans aucun effet sur l'écran.
+- **Repli** : un fichier absent ou illisible ne bloque rien (carillon synthétisé, sous-titre, bruitage procédural du néon, pas muets ; jamais de voix de synthèse du navigateur).
+- **Sous-titres** : annonces et pensées (qui accompagnent aussi la lecture des documents) s'affichent en bas de l'écran (`#captions`), centrés et étroits pour ne pas masquer le rappel des touches ni le sac. Typographie serif système, fond sombre fondu sans cadre.
+
+---
+
+## 2 octies. Écrit allégé, accord avec l'oral et touche E
+
+- **Jamais de superposition** : une annonce et une pensée ne s'affichent ni ne se disent en même temps (`voice.announcing` et `voice.thinking` de `samples.ts`). Aucune pensée écrite n'apparaît par-dessus un document tenu en main (journal, billet, note) : elle attend qu'il soit rangé.
+- **Texte et voix ne se doublent pas** : quand un fichier de voix est joué (annonce ou pensée), aucun sous-titre n'est affiché, car le texte exact des fichiers n'est pas connu du code. Le texte écrit ne sert que de repli si le fichier est absent.
+- **Pensées** (`narrative.ts`) : toutes ont désormais un fichier `pensee_*.mp3` (tableau `VOICES`), donc aucun texte affiché ; le sous-titre n'est qu'un repli si un fichier manque, espacé d'au moins 14 s. Les voix s'espacent d'au moins 5 s et la file est limitée à 3 pensées (les secondaires les plus anciennes sont abandonnées).
+- **Touche E** : interagir, actionner (levier, cloche, porte, siège, consigne) et ranger dans le sac se font avec `E` (sac : `I`). Plus aucune action ne dépend du clic souris ; le clic ne sert qu'à lancer le jeu et reprendre la souris (le levier reste « cliquable » au sens de la zone de visée, mais s'actionne avec `E`).
+
+---
+
+## 2 nonies. Génération locale des voix (Fish Audio) et fin de la synthèse du navigateur
+
+- **Script local** `scripts/generer_voix.mjs` (`npm run voix`, `npm run voix -- --liste` pour seulement lister) : hors de `src/` et hors du build. Il lit `FISH_API_KEY` et `FISH_VOICE_ID` dans `.env`, appelle `POST https://api.fish.audio/v1/tts` avec l'en-tête `model: s2.1-pro-free` (modèle gratuit uniquement) et écrit en `.mp3` dans `public/audio/` les voix de `VOICES` (`narrative.ts`) dont le fichier est absent. Par défaut il n'écrase jamais un fichier existant ; `--regenerer` refait les voix déjà générées, sans jamais toucher aux cinq premières (`pensee_quai`, `pensee_voie_fermee`, `pensee_accident_2024`, `pensee_cloche`, `pensee_billet_final`) ni aux annonces `gare_*` et `train_*`. Il s'arrête dès une erreur d'authentification (401, 403) ou de quota (402, 429).
+- **Balises d'expression** envoyées à l'API : `[soft]` en tête des pensées calmes, `[pause]` entre les phrases, `[long pause]` après des points de suspension, `[whispering]` sur la dernière phrase des pensées inquiètes ou proches du voyageur (liste `INQUIETES` du script). Les balises ne sont jamais affichées : le jeu n'affiche aucun texte quand la voix existe.
+- **Secrets** : `.env` est dans `.gitignore`, jamais suivi par git, jamais copié dans `build/`. Ne jamais afficher ni commiter la clé.
+- **Plus de voix robotique** : `speechSynthesis` n'est plus utilisé nulle part. Seules les voix `.mp3` sont jouées ; sans fichier, on garde le jingle, le sous-titre de repli et les sons synthétisés Web Audio.
+
+---
+
+## 2 decies. Parcours dense, souvenirs, aiguillage et fin dénudée
+
+- **Indices étalés sur tout le parcours** : quai (journal, mémorial, procédure, tags), halle (valise, note, cloche), **zone élargie** (`rames.ts` : troisième rangée de rames derrière le quai et faisceau de remisage `yardC`, plaques numérotées 8845, 8846, 8848, 8849, en `InstancedMesh`), **salle des machines** (`depot_wall.ts` : mur de photos de l'équipe, une personne entourée en rouge « a prévenu » avec trois traits, deux visages rayés, et mots peints `FREINS`, `SIGNALÉ x3`, `REPORTÉ`, `APRÈS LE WEEK-END` ; rapport, tableau, post-it), tunnel et consigne n°42. Rien n'y dit la mort du voyageur avant la fin.
+- **Flash-backs** (`flashback.ts`) : très courts souvenirs en première personne (calque flou, aucune caméra, aucun écran de pause) déclenchés une fois par preuve clé : journal (`accident`), rapport (`freins`), post-it (`avertissement`), billet de la place 42 (`place42`), photos de l'équipe (`equipe`). Ni jump scare ni ombre pendant un souvenir. Avec `prefers-reduced-motion` : image fixe, sans clignotement.
+- **Aiguillage utile** (`switches.ts`, `wagon_onRails.ts`) : au dépôt, le train ne repart vers le tunnel que si le levier d'aiguillage du petit quai de la halte est réglé (E ; tige animée, voyant ambre puis vert). Le levier est à quelques pas de la porte : aucun blocage définitif (on peut toujours descendre). `R` et le départ automatique attendent l'aiguillage. Les autres aiguillages de `rails.ts` (impasse, triage) restent décoratifs.
+- **Pensées** : trois pensées de plus (`switchHint`, `switch`, `photos`), avec leurs voix `pensee_switchhint`, `pensee_switch`, `pensee_photos` (script `npm run voix`).
+- **Fin dénudée** (`collapse.ts`, appelé par `ending.ts`) : après le billet final (`Arrivée : jamais.`) et l'écran `En partance.`, le décor à moins de 60 m s'effondre en cascade (tremblement, grondement, îlot de dalle sous les pieds, voile sombre sur les bords), puis l'ombre spectrale apparaît à 3,4 m et glisse jusqu'à 1,1 m, la vue se tourne doucement vers elle (première personne), le cœur s'emballe, le blanc envahit l'écran, puis l'écran final `Train 8847. En partance.` fige la partie. Pause interdite pendant toute la séquence ; le joueur est suspendu (`playerLock.suspended`), sans gravité ni replacement. Avec `prefers-reduced-motion` : pas de roulis.

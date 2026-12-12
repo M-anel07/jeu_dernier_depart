@@ -1,7 +1,7 @@
 // src/wagon/station.ts
 import { type AbstractMesh, Mesh, MeshBuilder, StandardMaterial, TransformNode, Vector2, Vector3, Vector4 } from "@babylonjs/core";
 import { scene } from "./base.ts";
-import { HALT, PALETTE, STATION } from "./config.ts";
+import { HALT, PALETTE, PLAYER, STATION } from "./config.ts";
 import { MATERIALS, TILE } from "./materials.ts";
 import { createSign, type SignOptions } from "./signage.ts";
 import { TRACK_LENGTH, findTrackT, lateralOf, trackPoint, trackTangent } from "./track.ts";
@@ -174,20 +174,31 @@ tiledBox("quai.endWall",  v3(E, H, PLATFORM.Z_START - 0.4), v3(B, H + 1.1, PLATF
 // Mur de soutènement de l'autre côté des voies (ferme la perspective à gauche)
 tiledBox("quai.westWall", v3(-7.4, 0, PLATFORM.Z_START - 10), v3(-7, 3, HALL.Z_START), MATERIALS.concreteDark, TILE.CONCRETE);
 
-// Le bord du quai est LIBRE jusqu'à la zone de la rame : on peut descendre sur les DEUX voies et
-// se hisser sur le quai avec Espace. Des murs invisibles (plus hauts qu'un saut) bornent la zone.
+/*
+    BLOCAGES DU PARCOURS (murs invisibles, plus hauts qu'un saut, jamais dessinés).
+    Trois zones précises, nommées "spawn.zone1", "spawn.zone2" et "rails.zone3", plus les bornes
+    naturelles de la voie. Le bord du quai reste LIBRE entre la zone 2 et la zone 3 : on peut y
+    descendre sur les voies pour les explorer, et se hisser sur le quai avec Espace.
+*/
 const BLOCK = STATION.TRACK_BLOCK_Z;
+const SPAWN = PLAYER.INITIAL_POS; // Point d'apparition du joueur (x = 4,2 ; z = -37)
+
+// ZONE 1 - derrière le spawn : un mur ferme le quai à 1,5 m derrière le joueur, sur toute la largeur
+barrier("spawn.zone1", v3(E, H, SPAWN.z - 1.7), v3(B, H + 3, SPAWN.z - 1.5));
+// ZONE 2 - à côté du spawn : le bord du quai est fermé sur ~10 m autour du point d'apparition,
+// pour ne pas tomber sur la voie ni couper le parcours dès le départ (côté mur du fond : déjà plein)
+barrier("spawn.zone2", v3(E - 0.1, H, SPAWN.z - 1.5), v3(E + 0.05, H + 3, SPAWN.z + 8));
+// Bornes de la voie, au sud (butoir) et à l'ouest (fin de la voie voisine)
 barrier("track.barrier.south", v3(-7, -0.5, PLATFORM.Z_START - 0.4), v3(E, H + 3, PLATFORM.Z_START));
+barrier("track.barrier.west",  v3(HALL.X_MIN, -0.5, HALL.Z_START - 0.3), v3(-E, H + 3, HALL.Z_START));
 // Rame garée sur la voie voisine : on la contourne par le sud, on ne la traverse pas
 barrier("track.barrier.cars",  v3(-6.6, -0.5, -10), v3(-3, H + 3, 27.2));
-// Fin de la voie voisine, au pied du quai d'en face
-barrier("track.barrier.west",  v3(HALL.X_MIN, -0.5, HALL.Z_START - 0.3), v3(-E, H + 3, HALL.Z_START));
-// Barrage devant la rame (portail gris de barricade.ts et barriere.glb), bord du quai fermé au-delà
-barrier("track.barrier.gate",  v3(-E, -0.5, BLOCK - 0.15), v3(E, H + 3, BLOCK + 0.15));
-barrier("quai.barrier.train",  v3(E - 0.1, 0, BLOCK - 0.15), v3(E, H + 3, HALL.Z_END));
+// ZONE 3 - accès aux rails au niveau de la rame : portail en travers de la voie (portail gris de
+// barricade.ts et barriere.glb), puis bord du quai fermé jusqu'au pignon nord
+barrier("rails.zone3.gate", v3(-E, -0.5, BLOCK - 0.15), v3(E, H + 3, BLOCK + 0.15));
+barrier("rails.zone3.edge", v3(E - 0.1, 0, BLOCK - 0.15), v3(E, H + 3, HALL.Z_END));
 // Passage du train dans le pignon nord : on ne sort pas de la halle à pied
-barrier("quai.barrier.north",  v3(E, H, HALL.Z_END - 0.3), v3(HALL.TRACK_OPENING_W / 2 + 0.1, H + 3, HALL.Z_END));
-barrier("quai.barrier.end",  v3(E, H, PLATFORM.Z_START - 0.4), v3(B, H + 3, PLATFORM.Z_START));
+barrier("quai.barrier.north", v3(E, H, HALL.Z_END - 0.3), v3(HALL.TRACK_OPENING_W / 2 + 0.1, H + 3, HALL.Z_END));
 
 // Écran d'information du quai, suspendu à une potence
 const screenZ = -16;

@@ -19,8 +19,6 @@
     <div id="prompt" role="status"></div>
     <!-- Voile de tension autour de l'ombre (stalker.ts) -->
     <div id="dread" aria-hidden="true"></div>
-    <!-- Bandeau des annonces de gare (announcements.ts) -->
-    <div id="announce" role="status"></div>
     <!-- Compteur et contenu du sac (inventory.ts) -->
     <div id="bag-badge"><kbd>I</kbd> Sac · <span id="bag-count">1</span></div>
     <section id="bag" aria-label="Votre sac" hidden>
@@ -28,8 +26,11 @@
       <ul id="bag-list"></ul>
       <p><kbd>←</kbd><kbd>→</kbd> choisir <kbd>E</kbd> sortir <kbd>I</kbd> fermer</p>
     </section>
-    <!-- Pensées du voyageur (narrative.ts) -->
-    <div id="thought" role="status"></div>
+    <!-- Sous-titres en bas de l'écran : annonces de gare (announcements.ts) puis pensées du voyageur (narrative.ts) -->
+    <div id="captions">
+      <div id="announce" role="status"></div>
+      <div id="thought" role="status"></div>
+    </div>
 
     <!-- Rappel des touches pendant les premières secondes sur le quai (hud.ts) -->
     <div id="keys-hint" class="gone" aria-hidden="true">

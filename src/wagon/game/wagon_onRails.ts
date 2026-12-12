@@ -16,6 +16,17 @@ import { playBrake, playRailClack, setRumble } from "../audio.ts";
     suit v = √(2 · freinage · distance restante) pour s'arrêter exactement au butoir.
 */
 
+/*
+    AIGUILLAGE DU DÉPÔT : au dépôt technique, la voie de l'atelier croise celle du tunnel. Tant que
+    l'aiguillage n'est pas réglé sur le tunnel (levier de switches.ts, touche E, à pied sur le petit
+    quai), le train reste en halte. On ne bloque jamais le joueur : il peut toujours descendre et
+    le levier est sur le quai de la halte.
+*/
+export const route = { set:false };
+export function setRoute():void {
+    route.set = true;
+}
+
 export type TrainState = "idle" | "departing" | "moving" | "halted" | "arrived";
 export const train = {
     state   : "idle" as TrainState,
@@ -40,7 +51,7 @@ export function departTrain():void {
 
 // Repartir de la halte (touche R, retour à bord, ou attente trop longue)
 export function leaveHalt(seconds = 1):void {
-    if( train.state !== "halted" ) return;
+    if( train.state !== "halted" || !route.set ) return; // Aiguillage non réglé : le train attend
     train.state = "departing";
     delay = seconds;
 }
@@ -61,7 +72,7 @@ hooksRenderLoop.set('wagon.move', (dt:number) => {
             startParticles();
         }
     }
-    if( train.state === "halted" && !gotOff ) {
+    if( train.state === "halted" && !gotOff && route.set ) {
         waited += dt;
         if( waited > HALT.AUTO_DEPART ) leaveHalt(); // Rien ne bloque la partie
     }

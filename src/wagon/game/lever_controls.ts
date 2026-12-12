@@ -9,7 +9,7 @@ import { playGate, playLeverClunk, playMetalHit } from "../audio.ts";
 import { departTrain } from "./wagon_onRails.ts";
 
 /*
-    Le levier d'arrêt d'urgence, vu comme un objet à actionner (touche E, ou clic).
+    Le levier d'arrêt d'urgence, vu comme un objet à actionner (touche E uniquement : aucun clic ne déclenche d'action).
     La visée est gérée avec les autres objets par interactions.ts.
     Il reste plombé tant que l'enquête est insuffisante : on est alors prévenu de ce qui manque.
 */

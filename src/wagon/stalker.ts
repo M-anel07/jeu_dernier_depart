@@ -6,6 +6,7 @@ import { isPlaying, shieldPause } from "./controls/mouse.ts";
 import { hooksRenderLoop } from "./controls/refresh.ts";
 import { train } from "./game/wagon_onRails.ts";
 import { isHolding } from "./hands.ts";
+import { flashbackActive } from "./flashback.ts";
 import { isBagOpen } from "./inventory.ts";
 import { playerCamera, playerOnBoard, playerRoot } from "./player.ts";
 import { createSilhouette } from "./silhouette.ts";
@@ -107,7 +108,7 @@ hooksRenderLoop.set("stalker", (dt:number) => {
     if( !isPlaying() ) return;
     dt = Math.min(dt, 0.1);
     const here   = playerRoot.getAbsolutePosition();
-    const onFoot = !playerOnBoard && !isHolding() && !isBagOpen(); // Jamais pendant une lecture
+    const onFoot = !playerOnBoard && !isHolding() && !isBagOpen() && !flashbackActive(); // Jamais pendant une lecture
 
     if( !present ) {
         wait -= dt;

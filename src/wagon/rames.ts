@@ -2,6 +2,7 @@
 import { Color3, Mesh, MeshBuilder, Vector3 } from "@babylonjs/core";
 import { scene } from "./base.ts";
 import { PALETTE, RAILS } from "./config.ts";
+import { createSign } from "./signage.ts";
 import { createMaterial, MATERIALS } from "./materials.ts";
 import { hooksRenderLoop } from "./controls/refresh.ts";
 import { mood } from "./night.ts";
@@ -99,6 +100,32 @@ siding("rame.siding.yardB", new Vector3(-12, 0, 100), new Vector3(-12, 0, 134));
 // Rame immobilisée dans le dépôt technique
 [36, 48.6].forEach(x => placeCar(new Vector3(x, 0.04, 125.5), Math.PI / 2, false));
 siding("rame.siding.depot", new Vector3(30, 0.04, 125.5), new Vector3(66, 0.04, 125.5));
+
+/* ZONE ÉLARGIE : davantage de rames à l'arrêt, toutes numérotées autour du 8847 (instances, aucune lumière ajoutée) */
+// Troisième rangée derrière le mur ouest du quai, et grand faisceau de remisage au-delà de la halle
+[-30, -17.4, -4.8].forEach((z, i) => placeCar(new Vector3(-21.5, 0, z), 0, i === 0));
+siding("rame.siding.row3", new Vector3(-21.5, 0, -42), new Vector3(-21.5, 0, 6));
+[96, 108.6, 121.2, 133.8].forEach((z, i) => placeCar(new Vector3(-28, 0, z), 0, i === 2));
+siding("rame.siding.yardC", new Vector3(-28, 0, 86), new Vector3(-28, 0, 146));
+
+// Plaques de numéro sur les flancs : le 8847 n'est pas à sa place habituelle (toutes les autres sont en service)
+function plate(text:string, sub:string, x:number, y:number, z:number, facing:number):void {
+    const mesh = createSign(`rame.plate.${text}.${z}`, {
+        width:1.5, height:0.55, emissive:true, glow:0.7, background:"#0F172A", border:"#F8FAFC",
+        lines:[
+            { text, size:0.46, weight:700, align:"center" },
+            { text:sub, size:0.2, weight:600, align:"center", color:"#D97706" },
+        ],
+    });
+    mesh.position   = new Vector3(x, y, z);
+    mesh.rotation.y = facing;
+    mesh.isPickable = false;
+}
+// Voie voisine du quai : flanc tourné vers le quai (+X) ; les rames derrière le mur ouest se lisent du train
+plate("8846", "RÉVISION", -2.97, 2.35, -4, -Math.PI / 2);
+plate("8848", "HORS SERVICE", -2.97, 2.35, 21.2, -Math.PI / 2);
+plate("8845", "À QUAI", -11.17, 2.35, -21.4, -Math.PI / 2);
+plate("8849", "REMISAGE", -26.17, 2.35, 108.6, -Math.PI / 2);
 
 // Les fenêtres allumées n'apparaissent qu'à la tombée de la nuit
 const LIT = new Color3(0.75, 0.55, 0.25);
