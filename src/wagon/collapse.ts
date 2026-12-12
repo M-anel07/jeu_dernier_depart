@@ -1,11 +1,11 @@
 // src/wagon/collapse.ts
-import { Color3, InstancedMesh, MeshBuilder, Vector3, type AbstractMesh, type Mesh } from "@babylonjs/core";
+import { InstancedMesh, MeshBuilder, Vector3, type AbstractMesh, type Mesh } from "@babylonjs/core";
 import { scene } from "./base.ts";
 import { MATERIALS } from "./materials.ts";
 import { shieldPause } from "./controls/mouse.ts";
 import { hooksRenderLoop } from "./controls/refresh.ts";
 import { cameraPivot, playerCamera, playerLock, playerRoot } from "./player.ts";
-import { createSilhouette } from "./silhouette.ts";
+import { createShadowFigure } from "./shadow_figure.ts";
 import { playBreath, playDoorSlam, playElectricCrack, playHeartbeat, playMetalHit, playPresence, setRumble } from "./audio.ts";
 
 /*
@@ -17,9 +17,14 @@ import { playBreath, playDoorSlam, playElectricCrack, playHeartbeat, playMetalHi
       1,4 - 4,4  effondrement : tout ce qui est à moins de 60 m tombe dans le vide, en cascade du
                  plus proche et du plus haut au plus lointain ; seul un îlot de dalle reste sous
                  les pieds ; le voile sombre se ferme sur les bords de l'image
-      4,6 - 10,4 face-à-face : l'ombre spectrale apparaît à 3,4 m, glisse jusqu'à 1,1 m ; la vue
-                 se tourne doucement vers elle, le cœur s'emballe
-      10,4 - 12,2 le blanc envahit l'image, puis l'écran final (ending.ts)
+      4,6 - 9,0  face-à-face : l'ombre 3D (shadow_figure.ts) apparaît à 3,4 m, glisse jusqu'à 1,1 m ;
+                 la vue se tourne doucement vers elle, le cœur s'emballe
+      7,2 - 9,4  RÉVÉLATION : l'ombre noire se fond en voyageur de chair - le visage en sang, un billet
+                 serré dans la main - c'est le joueur lui-même ; la vue reste sur son visage
+      9,4 - 11,8 la vue descend lentement sur ses jambes ouvertes, couvertes de sang (il est mort dans
+                 l'accident), puis remonte vers le visage
+      12,4 - 14,2 le blanc envahit l'image, puis l'écran final : titre, « Train 8847. En partance. »,
+                 crédits (ending.ts)
 
     La vue reste à la PREMIÈRE PERSONNE tout du long. Aucun écran d'accueil ni de pause (la pause
     est interdite pendant la séquence) ; le joueur est suspendu (plus de gravité), il ne peut ni
@@ -28,8 +33,11 @@ import { playBreath, playDoorSlam, playElectricCrack, playHeartbeat, playMetalHi
 
 const T_COLLAPSE = 1.4;  // Début de l'effondrement (s)
 const T_FIGURE   = 4.6;  // Apparition de l'ombre (s)
-const T_WHITE    = 10.4; // Début du blanc (s)
-const T_END      = 12.2; // Fin de la séquence (s)
+const T_REVEAL   = 7.2;  // Début de la révélation : l'ombre devient le voyageur (s)
+const T_LEGS     = 9.4;  // La vue descend vers les jambes en sang (s)
+const T_BACK     = 11.8; // Fin du regard sur les jambes, retour vers le visage (s)
+const T_WHITE    = 12.4; // Début du blanc (s)
+const T_END      = 14.2; // Fin de la séquence (s)
 const RADIUS     = 60;   // Distance (m) en deçà de laquelle le décor s'effondre
 const GRAVITY    = 16;   // Accélération de chute (m/s²)
 const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -52,17 +60,10 @@ document.body.appendChild(veil);
 
 // Îlot de dalle sous les pieds, créé au début de l'effondrement : le voyageur reste debout
 let island:Mesh | null = null;
-// Ombre spectrale (pâle) et ses yeux ; tous masqués jusqu'à T_FIGURE
-const figure = createSilhouette("ending.shadow", new Color3(0.78, 0.86, 1));
-figure.scaling.set(1.3, 1.3, 1);
-const eyeMaterial = MATERIALS.neonTube;
-const eyes = [-1, 1].map(side => {
-    const eye = MeshBuilder.CreateSphere(`ending.eye.${side}`, { diameter:0.06, segments:6 }, scene);
-    eye.material   = eyeMaterial;
-    eye.isPickable = false;
-    eye.setEnabled(false);
-    return { eye, side };
-});
+// Le voyageur : même silhouette 3D que l'ombre du quai, mais ici elle se révèle (setReveal) ;
+// masquée jusqu'à T_FIGURE. Son nom commence par « ending. » : il ne tombe pas avec le décor.
+const figure = createShadowFigure("ending.shadow");
+let figureClock = 0;
 const figureSpot = new Vector3(); // Position des pieds de l'ombre
 let figureDirection = new Vector3(0, 0, 1); // Direction (horizontale) joueur -> ombre, fixée à l'apparition
 const base = new Vector3();       // Point où se tient le joueur à la fin
@@ -138,8 +139,8 @@ function appearFigure():void {
     figureDirection = new Vector3(look.x, 0, look.z);
     if( figureDirection.lengthSquared() < 0.01 ) figureDirection.set(0, 0, 1);
     figureDirection.normalize();
+    figure.setFade(0);
     figure.setEnabled(true);
-    for (const { eye } of eyes) eye.setEnabled(true);
     playPresence();
 }
 // Angle le plus court entre deux directions (radians), pour tourner la vue sans faire un tour complet
@@ -156,6 +157,7 @@ export function startFinale(done:() => void):void {
     onDone    = done;
     time      = 0;
     playerLock.frozen = true;
+    document.body.classList.add("finale"); // Masque tous les rappels et le sac : seul le face-à-face reste à l'écran
     shieldPause(T_END + 30); // Aucun écran de pause pendant ni juste après la séquence
     playElectricCrack();
     setRumble(0.4);
@@ -190,37 +192,39 @@ hooksRenderLoop.set("finale", (dt:number) => {
         veil.style.opacity    = (0.96 * dark).toFixed(3);
     }
 
-    // 4. Face-à-face : l'ombre glisse jusqu'à 1,1 m, la vue se tourne doucement vers elle
+    // 4. Face-à-face : l'ombre glisse jusqu'à 1,1 m, la vue se tourne vers elle, puis la révélation
     if( time >= T_FIGURE && time < T_WHITE ) {
         if( !figure.isEnabled() ) appearFigure();
-        const k = Math.min(1, (time - T_FIGURE) / (T_WHITE - T_FIGURE - 1.5));
+        figureClock += dt;
+        const k = Math.min(1, (time - T_FIGURE) / (T_REVEAL - T_FIGURE)); // Approche : 0 -> 1 jusqu'à la révélation
         const distance = 3.4 - 2.3 * k * k * (3 - 2 * k); // 3,4 m -> 1,1 m, départ et arrivée en douceur
         figureSpot.set(base.x + figureDirection.x * distance, base.y, base.z + figureDirection.z * distance);
-        const trembling = calm ? 0 : 0.03 * k;
-        figure.position.set(
-            figureSpot.x + (Math.random() - 0.5) * trembling, base.y + 0.95 * 1.3,
-            figureSpot.z + (Math.random() - 0.5) * trembling,
-        );
-        figure.visibility = Math.min(1, (time - T_FIGURE) / 1.6) * 0.9; // Apparition en fondu : spectrale
-        // Yeux pâles à hauteur de tête, tournés vers le joueur
-        const toPlayer = playerCamera.globalPosition.subtract(figure.position);
-        toPlayer.y = 0;
-        toPlayer.normalize();
-        const right = Vector3.Cross(Vector3.Up(), toPlayer);
-        for (const { eye, side } of eyes) {
-            eye.position.copyFrom(figure.position).addInPlaceFromFloats(0, 0.85, 0)
-                .addInPlace(toPlayer.scale(0.05)).addInPlace(right.scale(side * 0.06));
-        }
-        // La vue se tourne vers l'ombre (lissage exponentiel, indépendant du nombre d'images par seconde)
+        const trembling = calm || time > T_REVEAL ? 0 : 0.03 * k;
+        figure.root.position.copyFrom(figureSpot);
+        // Elle est tournée vers le joueur (son visage, puis son billet, regardent celui qui la regarde)
+        figure.root.rotation.y = Math.atan2(playerCamera.globalPosition.x - figureSpot.x, playerCamera.globalPosition.z - figureSpot.z);
+        figure.update(figureClock, trembling);
+        figure.setFade(Math.min(1, (time - T_FIGURE) / 1.6)); // Apparition en fondu : spectrale
+        // RÉVÉLATION : l'ombre noire se fond en chair (visage, manches, jambes en sang), en 2,2 s
+        figure.setReveal((time - T_REVEAL) / 2.2);
+
+        // La vue : d'abord tournée vers l'ombre (lissage exponentiel, indépendant du nombre d'images par seconde)
         const aim = Math.atan2(figureDirection.x, figureDirection.z);
         const follow = 1 - Math.exp(-2.4 * dt);
         playerRoot.rotation.y += shortestAngle(playerRoot.rotation.y, aim) * follow;
-        cameraPivot.rotation.x += (-0.18 - cameraPivot.rotation.x) * follow; // Regard un peu relevé : l'ombre est grande
+        // Puis le regard glisse : visage (légèrement relevé) -> jambes en sang -> retour au visage
+        let pitch = -0.02; // Regard à hauteur du visage (la tête de l'ombre est à hauteur des yeux)
+        if( time >= T_LEGS ) {
+            const down = Math.min(1, (time - T_LEGS) / 1.2), up = Math.min(1, Math.max(0, (time - T_BACK) / 0.6));
+            const ease = (x:number) => x * x * (3 - 2 * x);
+            pitch = -0.02 + (0.82 + 0.02) * ease(down) * (1 - ease(up)); // Jusqu'à +0,82 rad : le regard sur les jambes
+        }
+        cameraPivot.rotation.x += (pitch - cameraPivot.rotation.x) * follow;
         // Cœur qui s'emballe, souffle quand elle est tout près
         beat -= dt;
         if( beat <= 0 ) {
-            beat = 1.1 - 0.7 * k;
-            playHeartbeat(0.35 + 0.5 * k);
+            beat = 1.1 - 0.7 * Math.min(1, k);
+            playHeartbeat(0.35 + 0.5 * Math.min(1, k));
             if( k > 0.85 ) playBreath(0.5);
         }
     }
@@ -230,7 +234,6 @@ hooksRenderLoop.set("finale", (dt:number) => {
         running = false;
         playerCamera.rotation.set(0, 0, 0);
         figure.setEnabled(false);
-        for (const { eye } of eyes) eye.setEnabled(false);
         // Le blanc se dissipe doucement derrière l'écran final
         veil.style.transition = "opacity 1.6s";
         veil.style.opacity    = "0";

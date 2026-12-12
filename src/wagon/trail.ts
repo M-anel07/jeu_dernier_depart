@@ -1,10 +1,11 @@
 // src/wagon/trail.ts
-import { Color3, DynamicTexture, Mesh, MeshBuilder, Vector3 } from "@babylonjs/core";
+import { DynamicTexture, Mesh, MeshBuilder, Vector3 } from "@babylonjs/core";
 import { scene } from "./base.ts";
 import { PALETTE, STATION } from "./config.ts";
 import { createMaterial, MATERIALS, seededRandom } from "./materials.ts";
 import { createSign } from "./signage.ts";
 import { addToZones, type ZoneName } from "./zones.ts";
+import { createMemorialSet } from "./memorial.ts";
 
 /*
     Le parcours à pied, du début du quai jusqu'à la rame qui attend au fond de la halle.
@@ -98,32 +99,14 @@ newspaper.position   = newspaperPosition;
 newspaper.rotation.x = 0.55; // Incliné comme sur un pupitre
 newspaper.isPickable = false;
 
-/* 4. MÉMORIAL sous l'avis de fermeture : bougies éteintes et fleurs fanées (instances) */
-const wax     = createMaterial("trail.wax",     { color:new Color3(0.72, 0.68, 0.58), emissive:new Color3(0.05, 0.045, 0.035) });
-const petals  = createMaterial("trail.petals",  { color:new Color3(0.4, 0.04, 0.04), emissive:new Color3(0.05, 0, 0) });
-const stems   = createMaterial("trail.stems",   { color:new Color3(0.13, 0.15, 0.06) });
-const candle = MeshBuilder.CreateCylinder("trail.candle", { diameter:0.09, height:0.16, tessellation:8 }, scene);
-const stem   = MeshBuilder.CreateBox("trail.stem",   { width:0.34, height:0.012, depth:0.012 }, scene);
-const flower = MeshBuilder.CreateSphere("trail.flower", { diameter:0.09, segments:4 }, scene);
-for (const [mesh, material] of [[candle, wax], [stem, stems], [flower, petals]] as const) {
-    mesh.material   = material;
-    mesh.isVisible  = false;
-    mesh.isPickable = false;
-    addToZones(mesh, ["quai"]);
-}
+/* 4. MÉMORIAL sous l'avis de fermeture : bougies en godets rouges (certaines encore allumées, sans
+   aucune lumière ajoutée) et bouquets fanés couchés au pied du mur (memorial.ts, instances) */
+const memorial = createMemorialSet("trail.memorial", "quai");
 for (let i = 0; i < 13; i++) {
-    const z = 10.1 + rand() * 1.8, x = 9.85 + rand() * 0.5;
-    const c = candle.createInstance(`trail.candle.${i}`);
-    c.position.set(x, H + 0.03 + (i % 3) * 0.02, z);
-    c.scaling.y = 0.5 + rand() * 0.9; // Plus ou moins consumées
-    const s = stem.createInstance(`trail.stem.${i}`);
-    s.position.set(x - 0.35 - rand() * 0.2, H + 0.025, z + rand() * 0.2);
-    s.rotation.y = rand() * 3;
-    const f = flower.createInstance(`trail.flower.${i}`);
-    f.position.set(s.position.x + 0.15, H + 0.04, s.position.z);
-    f.scaling.y = 0.5; // Fanée, aplatie
-    for (const mesh of [c, s, f]) { mesh.isPickable = false; mesh.checkCollisions = false; }
+    const z = 10.0 + rand() * 2.0, x = 9.7 + rand() * 0.6;
+    memorial.candle(new Vector3(x, H + 0.01, z), i % 3 === 0, 0.9 + rand() * 0.4);
 }
+for (let i = 0; i < 5; i++) memorial.bouquet(new Vector3(9.25 + rand() * 0.2, H + 0.02, 9.9 + i * 0.5 + rand() * 0.2), Math.PI / 2 + (rand() - 0.5) * 0.9);
 
 /* 5. PROCÉDURE DE DÉPART : sur le mur du quai (rotation π/2 : face au quai) */
 const procedure = createSign("trail.procedure", {

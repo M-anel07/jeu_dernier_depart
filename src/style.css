@@ -377,3 +377,109 @@ kbd {
   opacity: 0;
   pointer-events: none;
 }
+
+/* ======================================================================
+   LECTURE : un document est en main (hands.ts ajoute la classe « reading » sur <body>).
+   La vue est bloquée et rien ne doit recouvrir le document : réticule, rappel des touches,
+   sous-titres et compteur du sac sont masqués ; l'invite « E : ranger » passe sous le document.
+   ====================================================================== */
+body.reading #crosshair,
+body.reading #keys-hint,
+body.reading #captions,
+body.reading #bag-badge,
+body.reading #wake-hint { opacity: 0; visibility: hidden; }
+body.reading #prompt { bottom: 5%; }
+
+/* ======================================================================
+   RÉVEIL (wake.ts) : à l'arrivée sur le quai, le voyageur ouvre les yeux. Deux paupières noires
+   s'écartent en deux clignements, la vue passe du flou à la netteté, puis un rappel dit que le
+   billet est déjà dans le sac (I). Avec « réduire les animations » : simple fondu, sans flou.
+   ====================================================================== */
+#wake {
+  position: fixed;
+  inset: 0;
+  z-index: 8;
+  pointer-events: none;
+}
+#wake[hidden] { display: none; }
+#wake .lid {
+  position: absolute;
+  left: 0;
+  width: 100%;
+  height: 52%;
+  background: #000;
+  box-shadow: 0 0 60px 30px #000;
+}
+#wake .lid.top { top: 0; transform-origin: top; }
+#wake .lid.bottom { bottom: 0; transform-origin: bottom; }
+#wake.open .lid.top { animation: paupiere-haut 4.2s cubic-bezier(.4, 0, .2, 1) forwards; }
+#wake.open .lid.bottom { animation: paupiere-bas 4.2s cubic-bezier(.4, 0, .2, 1) forwards; }
+/* Deux clignements (la paupière se rouvre un peu, se referme), puis l'ouverture complète */
+@keyframes paupiere-haut {
+  0%   { transform: translateY(0); }
+  22%  { transform: translateY(-62%); }
+  34%  { transform: translateY(-8%); }
+  58%  { transform: translateY(-82%); }
+  68%  { transform: translateY(-40%); }
+  100% { transform: translateY(-110%); }
+}
+@keyframes paupiere-bas {
+  0%   { transform: translateY(0); }
+  22%  { transform: translateY(62%); }
+  34%  { transform: translateY(8%); }
+  58%  { transform: translateY(82%); }
+  68%  { transform: translateY(40%); }
+  100% { transform: translateY(110%); }
+}
+#wake.open { animation: flou-reveil 4.2s ease-out forwards; backdrop-filter: blur(0); }
+@keyframes flou-reveil {
+  0%   { backdrop-filter: blur(14px); }
+  100% { backdrop-filter: blur(0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  #wake.open .lid.top, #wake.open .lid.bottom { animation: none; opacity: 0; transition: opacity 1.2s; }
+  #wake.open { animation: none; backdrop-filter: none; }
+}
+/* Rappel : le billet est déjà dans le sac. Il disparaît dès que le sac a été ouvert une fois. */
+#wake-hint {
+  position: fixed;
+  left: 50%;
+  top: 14%;
+  transform: translateX(-50%);
+  padding: 8px 18px;
+  border-left: 3px solid var(--moutarde);
+  background: rgba(1, 24, 38, .88);
+  color: var(--blanc);
+  font-size: 16px;
+  pointer-events: none;
+  transition: opacity 1s;
+}
+#wake-hint[hidden] { display: none; }
+#wake-hint.gone { opacity: 0; }
+#wake-hint kbd { margin: 0 4px; }
+/* Le compteur du sac pulse tant que le sac n'a pas été ouvert */
+#bag-badge.hint { animation: pouls-sac 1.6s ease-in-out infinite; outline: 2px solid var(--moutarde); }
+@keyframes pouls-sac { 50% { box-shadow: 0 0 0 6px rgba(246, 177, 45, .35); } }
+@media (prefers-reduced-motion: reduce) { #bag-badge.hint { animation: none; } }
+
+/* Écran final : titre du jeu, mention de la rame, crédits sobres */
+.ending-game {
+  margin: 0 0 6px;
+  font-size: clamp(18px, 2.4vw, 26px);
+  letter-spacing: .5em;
+  text-transform: uppercase;
+  color: var(--blanc);
+}
+.ending-credits {
+  margin: 0 0 30px;
+  max-width: 560px;
+  color: var(--cyan);
+  font-size: 13px;
+  line-height: 1.7;
+  opacity: .8;
+}
+.ending-credits p { margin: 0; }
+
+/* Finale : aucun rappel, sac ni sous-titre pendant le face-à-face (collapse.ts) */
+body.finale #crosshair, body.finale #keys-hint, body.finale #bag-badge, body.finale #wake-hint,
+body.finale #captions, body.finale #thought, body.finale #prompt { display: none !important; }

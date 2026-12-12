@@ -206,6 +206,9 @@ function movePlayer(keys:Keys, dt:number):void {
 
 /* REGARD (souris) */
 function pivotCamera(event:PointerEvent):void {
+    // Document en main (hands.ts), sac ouvert ou souvenir : la vue est BLOQUÉE, on lit sans que le
+    // regard dérive (le document est collé à la caméra et rien ne doit le recouvrir)
+    if( playerLock.frozen || playerLock.bag ) return;
     // Certains navigateurs envoient parfois un saut énorme en mode pointer lock : on le borne
     const dx = Scalar.Clamp(event.movementX, -200, 200);
     const dy = Scalar.Clamp(event.movementY, -200, 200);

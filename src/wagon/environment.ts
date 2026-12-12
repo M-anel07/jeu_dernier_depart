@@ -333,3 +333,22 @@ const matrix = createSign("deco.farSign", {
 matrix.position.set(9, 12.4, STATION.HALL.Z_END - 0.35);
 matrix.isPickable = false;
 matrix.material!.fogEnabled = false; // Visible depuis le bout du quai
+
+// Halo rouge pulsant derrière le panneau : un grand disque additif qui « bat » comme une balise,
+// pour que l'œil soit attiré depuis le bout du quai (aucune lumière ajoutée)
+const beacon = MeshBuilder.CreatePlane("deco.farBeacon", { width:30, height:9 }, scene);
+const beaconMaterial = new StandardMaterial("deco.farBeacon.material", scene);
+beaconMaterial.disableLighting = true;
+beaconMaterial.emissiveColor   = new Color3(1, 0.1, 0.08);
+beaconMaterial.alpha           = 0.12;
+beaconMaterial.alphaMode       = 1; // ALPHA_ADD : le halo éclaire sans masquer
+beaconMaterial.fogEnabled      = false;
+beacon.material   = beaconMaterial;
+beacon.position.set(9, 12.4, STATION.HALL.Z_END - 0.5);
+beacon.isPickable = false;
+let beaconClock = 0;
+hooksRenderLoop.set("deco.farBeacon", (dt:number) => {
+    beaconClock += dt;
+    // Pulsation lente (≈ 0,6 Hz) entre 0,08 et 0,3 de transparence
+    beaconMaterial.alpha = 0.19 + 0.11 * Math.sin(beaconClock * 3.8);
+});

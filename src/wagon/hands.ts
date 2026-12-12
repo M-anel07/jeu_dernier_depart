@@ -98,6 +98,7 @@ export function holdDocument(document:Document):void {
     (card.material as { fogEnabled:boolean }).fogEnabled = false;
     holding = true;
     playerLock.frozen = true;
+    window.document.body.classList.add("reading"); // Masque les aides à l'écran (style.css) : rien ne recouvre le document
     setVisible(true);
 }
 
@@ -120,5 +121,6 @@ scene.onBeforeRenderObservable.add(() => {
     if( !holding && progress === 0 ) {
         setVisible(false);
         playerLock.frozen = false;
+        document.body.classList.remove("reading");
     }
 });

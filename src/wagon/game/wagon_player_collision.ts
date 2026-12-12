@@ -9,7 +9,6 @@ import { doorsOpen, doorsUnlocked } from "../train_doors.ts";
 import { think } from "../narrative.ts";
 import { playMetalHit } from "../audio.ts";
 import { hasGotOff, leaveHalt, notifyGotOff, route, train } from "./wagon_onRails.ts";
-import { openLocker } from "../locker.ts";
 
 /*
     Montée et descente du wagon : une zone d'accès devant chaque porte + la touche E.
@@ -37,7 +36,7 @@ export function doorPrompt():string {
     if( !playerOnBoard && nearDoor() ) {
         return doorsUnlocked() ? "E : monter dans la voiture 6" : "Porte verrouillée - le départ se sonne à la cloche";
     }
-    return playerOnBoard && inVestibule() ? "E : descendre" : "";
+    return "";
 }
 // Rappel pendant la halte au dépôt
 export function haltPrompt():string {
@@ -46,28 +45,38 @@ export function haltPrompt():string {
     return route.set ? "Halte : dépôt technique  ·  R : repartir" : "Halte : dépôt technique  ·  descendre régler l'aiguillage";
 }
 
+// Au sol, devant une porte : on monte (touche E). La DESCENTE n'est plus déclenchée par un E « par défaut » :
+// il faut viser la porte (voir descend() et interactions.ts), pour qu'un E près du levier n'en fasse jamais descendre.
 export function useDoor():void {
-    if( !free() ) return;
-    if( !playerOnBoard && nearDoor() ) {
-        if( !doorsOpen() ) {
-            if( !doorsUnlocked() ) {
-                playMetalHit(0.25); // La porte ne cède pas
-                think("locked");
-            }
-            return;
+    if( !free() || playerOnBoard || !nearDoor() ) return;
+    if( !doorsOpen() ) {
+        if( !doorsUnlocked() ) {
+            playMetalHit(0.25); // La porte ne cède pas
+            think("locked");
         }
-        setOnBoard();
-        if( hasGotOff() ) leaveHalt(HALT.REDEPART); // Retour du dépôt : le train repart
-    } else if( playerOnBoard && inVestibule() ) {
-        const arrived = train.state === "arrived";
-        const halted  = train.state === "halted";
-        // Côté du quai dans le repère du wagon : à droite, sauf au terminus (la voie y revient vers le sud).
-        // Au dépôt on descend face à l'atelier, au terminus face à la consigne.
-        const lookAt = arrived ? LOCKER.POSITION : halted ? new Vector3(HALT.TRACK_X, 0, 108) : undefined;
-        setOutBoard(arrived ? -1 : 1, lookAt);
-        if( halted ) notifyGotOff();
-        if( arrived ) openLocker(); // La consigne du terminus s'ouvre
+        return;
     }
+    setOnBoard();
+    if( hasGotOff() ) leaveHalt(HALT.REDEPART); // Retour du dépôt : le train repart
+}
+
+// Le voyageur peut-il descendre ? (à bord, train à l'arrêt, debout, près des portes)
+export function canDescend():boolean {
+    return free() && playerOnBoard && inVestibule();
+}
+// Côté de descente : le quai est à droite, sauf au terminus (la voie y revient vers le sud)
+export function exitSide():1 | -1 {
+    return train.state === "arrived" ? -1 : 1;
+}
+// Descente, appelée UNIQUEMENT quand le joueur vise la porte et appuie sur E (interactions.ts)
+export function descend():void {
+    if( !canDescend() ) return;
+    const arrived = train.state === "arrived";
+    const halted  = train.state === "halted";
+    // Au dépôt on descend face à l'atelier, au terminus face à la consigne (qui reste FERMÉE : on l'ouvre au E)
+    const lookAt = arrived ? LOCKER.POSITION : halted ? new Vector3(HALT.TRACK_X, 0, 108) : undefined;
+    setOutBoard(exitSide(), lookAt);
+    if( halted ) notifyGotOff();
 }
 
 hooksKeyPress.set("wagon.access", (code:string) => {

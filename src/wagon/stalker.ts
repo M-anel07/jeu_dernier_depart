@@ -1,6 +1,5 @@
 // src/wagon/stalker.ts
-import { Color3, MeshBuilder, StandardMaterial, Vector3 } from "@babylonjs/core";
-import { scene } from "./base.ts";
+import { Vector3 } from "@babylonjs/core";
 import { STALKER, STATION } from "./config.ts";
 import { isPlaying, shieldPause } from "./controls/mouse.ts";
 import { hooksRenderLoop } from "./controls/refresh.ts";
@@ -9,7 +8,8 @@ import { isHolding } from "./hands.ts";
 import { flashbackActive } from "./flashback.ts";
 import { isBagOpen } from "./inventory.ts";
 import { playerCamera, playerOnBoard, playerRoot } from "./player.ts";
-import { createSilhouette } from "./silhouette.ts";
+import { createShadowFigure } from "./shadow_figure.ts";
+import { think } from "./narrative.ts";
 import { playBreath, playHeartbeat, playMetalHit, playPresence } from "./audio.ts";
 
 /*
@@ -26,28 +26,16 @@ import { playBreath, playHeartbeat, playMetalHit, playPresence } from "./audio.t
 
 const { DISTANCES, STARE, LIFETIME, PAUSE, CREEP, START_Z, MIN_DISTANCE } = STALKER;
 const H = STATION.PLATFORM.HEIGHT;
-const HEIGHT_SCALE = 1.15;                  // Un peu plus grande qu'un voyageur
-const CENTER = 1.9 * HEIGHT_SCALE / 2;      // Hauteur du centre du plan au-dessus de ses pieds
+const CENTER = 1.0;                         // Hauteur du centre du corps au-dessus de ses pieds (visée du regard)
 const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-const figure = createSilhouette("stalker.figure", new Color3(0.004, 0.005, 0.009));
-figure.scaling.set(1, HEIGHT_SCALE, 1);
-
-// Les yeux : deux petites billes émissives, insensibles au brouillard
-const gaze = new StandardMaterial("stalker.eyes", scene);
-gaze.disableLighting = true;
-gaze.emissiveColor   = new Color3(0.85, 0.92, 1);
-gaze.fogEnabled      = false;
-const eyeModel = MeshBuilder.CreateSphere("stalker.eye", { diameter:0.035, segments:6 }, scene);
-eyeModel.material   = gaze;
-eyeModel.isVisible  = false;
-eyeModel.isPickable = false;
-const eyes = [-1, 1].map(side => {
-    const eye = eyeModel.createInstance(`stalker.eye.${side}`);
-    eye.isPickable = false;
-    eye.setEnabled(false);
-    return { eye, side };
-});
+// L'ombre : une vraie silhouette 3D (shadow_figure.ts), pivot aux pieds, yeux pâles intégrés
+const figure = createShadowFigure("stalker");
+let clock = 0; // Temps propre à l'animation (s)
+// Une apparition est-elle en cours ? (tension.ts évite alors d'ajouter une autre présence)
+export function shadowPresent():boolean {
+    return figure.isEnabled();
+}
 // Voile sombre sur les bords de l'image (index.html)
 const dread = document.getElementById("dread");
 
@@ -71,8 +59,8 @@ function appear(x:number, y:number, z:number, behind:boolean):void {
     spot.set(x, y, z);
     present = true;
     age = stared = 0;
+    figure.setFade(0);
     figure.setEnabled(true);
-    for (const { eye } of eyes) eye.setEnabled(true);
     shieldPause(STALKER.SHIELD); // Aucun écran de pause pendant qu'elle est là
     playPresence();
     if( behind ) playBreath(0.35);
@@ -80,8 +68,9 @@ function appear(x:number, y:number, z:number, behind:boolean):void {
 function vanish(startle:boolean):void {
     present = false;
     figure.setEnabled(false);
-    for (const { eye } of eyes) eye.setEnabled(false);
     wait = PAUSE;
+    // Au plus près (dernières apparitions) elle laisse une phrase : la voix du voyageur, qui reconnaît son billet
+    if( startle && stage >= DISTANCES.length - 1 ) think("shadow");
     if( startle ) {
         shieldPause(STALKER.SHIELD);
         playMetalHit(0.2); // Étouffé : ce n'est pas un troisième jump scare
@@ -135,20 +124,15 @@ hooksRenderLoop.set("stalker", (dt:number) => {
         else if( age > LIFETIME || playerOnBoard ) vanish(false);
     }
 
-    /* Mise à jour du dessin : tremblement quand on la fixe, yeux face à la caméra */
+    /* Mise à jour du dessin : tremblement quand on la fixe, corps tourné vers la caméra, fondu d'apparition */
     let target = 0;
     if( present ) {
+        clock += dt;
         const jitter = calm ? 0 : stared / STARE * 0.05;
-        figure.position.set(spot.x + (Math.random() - 0.5) * jitter, spot.y + CENTER, spot.z + (Math.random() - 0.5) * jitter);
-        const toCamera = playerCamera.globalPosition.subtract(figure.position);
-        toCamera.y = 0;
-        toCamera.normalize();
-        const right = Vector3.Cross(Vector3.Up(), toCamera);
-        const headY = spot.y + CENTER + 1.9 * HEIGHT_SCALE * 0.345; // Hauteur de la tête dans le dessin
-        for (const { eye, side } of eyes) {
-            eye.position.copyFrom(figure.position).addInPlace(toCamera.scale(0.04)).addInPlace(right.scale(side * 0.05));
-            eye.position.y = headY;
-        }
+        figure.root.position.set(spot.x, spot.y, spot.z);
+        figure.root.rotation.y = Math.atan2(playerCamera.globalPosition.x - spot.x, playerCamera.globalPosition.z - spot.z); // Face au joueur
+        figure.update(clock, jitter);
+        figure.setFade(Math.min(1, age / 0.9)); // Elle se forme en quelques instants, elle ne surgit pas
         const distance = Math.hypot(spot.x - here.x, spot.z - here.z);
         target = Math.min(1, Math.max(0.2, 1 - (distance - MIN_DISTANCE) / 24));
         beat -= dt;

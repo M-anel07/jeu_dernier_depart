@@ -32,6 +32,8 @@ import "./wagon/station.ts";
 import "./wagon/wagon.ts";
 import "./wagon/rails.ts";
 import "./wagon/rames.ts";
+import "./wagon/tunnels.ts";    // Portails des tunnels de service au bout des embranchements
+import "./wagon/tension.ts";    // Tension progressive : bruits secs et apparitions furtives
 import "./wagon/environment.ts"; // 8 modèles de décorations, verrière brisée, panneau lointain
 import "./wagon/clues.ts";       // Textes du hall et du dépôt
 import "./wagon/signals.ts";     // Caténaires et panneaux de la ligne électrique
@@ -67,6 +69,7 @@ import "./wagon/interactions.ts"; // Billet, valise, cloche, consigne (importe h
 import "./wagon/jumpscare.ts";
 import "./wagon/stalker.ts";       // L'ombre qui suit le voyageur
 import "./wagon/announcements.ts"; // Annonces de gare, dont une détraquée
+import "./wagon/wake.ts";          // Réveil : paupières qui s'ouvrent, rappel du billet dans le sac (I)
 // Textures (exercices du cours)
 //import "./wagon/texture_sample.ts";
 //import "./wagon/texture_plus.ts";

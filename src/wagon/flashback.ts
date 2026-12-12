@@ -1,6 +1,7 @@
 // src/wagon/flashback.ts
 import { hooksRenderLoop } from "./controls/refresh.ts";
 import { isPlaying } from "./controls/mouse.ts";
+import { isHolding } from "./hands.ts";
 import { playBrake, playBreath, playHeartbeat, playMetalHit, playPresence } from "./audio.ts";
 
 /*
@@ -11,6 +12,8 @@ import { playBrake, playBreath, playHeartbeat, playMetalHit, playPresence } from
     en basse résolution puis agrandi, donc flou et granuleux comme un souvenir) se fond par-dessus
     l'image pendant quelques secondes, puis disparaît. Aucun texte important n'y figure, aucun
     écran d'accueil ou de pause n'apparaît, le jeu continue en direct et rien n'est bloqué.
+
+    Le souvenir n'apparaît qu'une fois le document RANGÉ (hands.ts) : jamais deux calques superposés.
 
     Avec « réduire les animations » (prefers-reduced-motion), le souvenir est une image fixe qui
     apparaît et s'éteint en douceur : pas de clignotement.
@@ -212,15 +215,23 @@ function sound(id:FlashbackId):void {
  * Lance un souvenir (une seule fois par identifiant). Ignoré si un autre est déjà à l'écran.
  */
 export function playFlashback(id:FlashbackId):void {
-    if( seen.has(id) || current ) return;
+    if( seen.has(id) ) return;
     seen.add(id);
-    current = id;
+    // Un souvenir ne recouvre JAMAIS un document tenu en main : s'il y en a un (ou un autre souvenir), il attend son tour
+    waiting.push(id);
+}
+// Souvenirs en attente (document en main ou souvenir déjà à l'écran)
+const waiting:FlashbackId[] = [];
+function startNext():void {
+    if( current || isHolding() || !waiting.length ) return;
+    current = waiting.shift()!;
     time    = 0;
-    sound(id);
+    sound(current);
 }
 
 // Dessin et fondu à chaque image
 hooksRenderLoop.set("flashback", (dt:number) => {
+    if( isPlaying() ) startNext();
     if( !current ) return;
     if( !isPlaying() ) return; // Le souvenir attend si la partie est en pause
     time += Math.min(dt, 0.1);

@@ -7,8 +7,8 @@ import { isPlaying } from "./controls/mouse.ts";
 import { hooksRenderLoop } from "./controls/refresh.ts";
 import { holdDocument, isHolding, putAway, type Document } from "./hands.ts";
 import { setPrompt } from "./hud.ts";
-import { createMaterial, seededRandom } from "./materials.ts";
-import { agedTicket, wornTicket } from "./wear.ts";
+import { MATERIALS, seededRandom } from "./materials.ts";
+import { agedPaper, agedTicket, wornPaperMaterial, wornTicket } from "./wear.ts";
 import { think } from "./narrative.ts";
 import { playFlashback } from "./flashback.ts";
 import { drawTeamWall, teamWallPosition, teamWallMeshes } from "./depot_wall.ts";
@@ -20,10 +20,12 @@ import { triggerEnding } from "./ending.ts";
 import { playerCamera, playerLock, playerOnBoard, playerRoot, playerSeated, sitDown, standUp } from "./player.ts";
 import { isBagOpen, keep, selectInBag, takeFromBag, toggleBag } from "./inventory.ts";
 import { memo, memoPosition, newspaper, newspaperPosition } from "./trail.ts";
-import { route, train } from "./game/wagon_onRails.ts";
+import { route, SIT_MESSAGE, train, waitingForSeat } from "./game/wagon_onRails.ts";
 import { leverItem } from "./game/lever_controls.ts";
-import { doorPrompt, haltPrompt, useDoor } from "./game/wagon_player_collision.ts";
-import { addClue } from "./inquiry.ts";
+import { canDescend, descend, doorPrompt, exitSide, haltPrompt, useDoor } from "./game/wagon_player_collision.ts";
+import { addClue, lockerReady, missingDepotClues, switchReady } from "./inquiry.ts";
+import { lockerTicket, openLocker } from "./locker.ts";
+import { playMetalHit } from "./audio.ts";
 import { unlockDoors } from "./train_doors.ts";
 import { wagonRoot } from "./wagon.ts";
 import { addToZones } from "./zones.ts";
@@ -43,7 +45,9 @@ const LUGGAGE_PAPER = "#d9cdb4"; // Carton de l'étiquette
 // Le billet que le voyageur a en arrivant : un billet ordinaire, à peine froissé
 const OWN_TICKET:Document = {
     background:"#efe9da",
-    lines:[
+    decorate  :(ctx, w, h) => agedPaper(ctx, w, h, 11, false),
+    cutout    :true,
+        lines:[
         { text:"BILLET - vendredi 13 mars 2026", size:0.09, color:"#1e3a5f", weight:700, align:"center" },
         { text:"Train 8847",   size:0.2,  color:INK, weight:700, align:"center" },
         { text:"Départ 23:47", size:0.13, color:INK, align:"center" },
@@ -118,11 +122,25 @@ function scratchedName(ctx:CanvasRenderingContext2D, width:number, height:number
 // L'étiquette de la valise abandonnée
 const LUGGAGE:Document = {
     background:LUGGAGE_PAPER,
-    decorate  :scratchedName,
+    cutout    :true,
+    // Carton usé d'abord, puis le nom gratté, raturé et taché d'encre par-dessus
+    decorate  :(ctx, w, h) => { agedPaper(ctx, w, h, 16); scratchedName(ctx, w, h); },
     lines:[
         { text:"BAGAGE ABANDONNÉ", size:0.1, color:"#7f1d1d", weight:700, align:"center" },
         { text:"Voiture 6.",       size:0.2, color:INK, weight:700, align:"center" },
         { text:"\u00a0",          size:0.3 }, // Place réservée au nom, dessiné par scratchedName()
+    ],
+};
+// Le reçu de la consigne n°42 : il relie la consigne du terminus à la place 42 de la voiture 6
+const RECEIPT:Document = {
+    background:"#e2dcc8",
+    cutout    :true,
+    decorate  :(ctx, w, h) => agedPaper(ctx, w, h, 17),
+    lines:[
+        { text:"CONSIGNE N°42 - REÇU DE DÉPÔT", size:0.075, color:"#7f1d1d", weight:700, align:"center" },
+        { text:"Train 8847. Voiture 6. Place 42.", size:0.09, color:INK, weight:700, align:"center" },
+        { text:"Déposé : vendredi 13 mars 2026, 23:12.", size:0.07, color:INK, align:"center" },
+        { text:"À retirer à l'arrivée du train.", size:0.075, color:INK, align:"center" },
     ],
 };
 // Photos de l'équipe de maintenance : le mur du dépôt, en plus petit entre les mains du voyageur
@@ -147,7 +165,9 @@ const LAST_TICKET:Document = {
 // Le rapport de maintenance, signalé trois fois et ignoré
 const REPORT:Document = {
     background:"#eceae3",
-    lines:[
+    decorate  :(ctx, w, h) => agedPaper(ctx, w, h, 14, true),
+    cutout    :true,
+        lines:[
         { text:"RAPPORT DE MAINTENANCE",                size:0.09,  color:"#7f1d1d", weight:700, align:"center" },
         { text:"Rame 8847. Signalement n°3.",           size:0.1,   color:INK, weight:700 },
         { text:"Défaut de freinage, voiture 6.",        size:0.1,   color:INK },
@@ -162,7 +182,9 @@ const REPORT:Document = {
 // Le journal du lendemain du premier accident
 const PRESS:Document = {
     background:"#d8d2c2",
-    lines:[
+    decorate  :(ctx, w, h) => agedPaper(ctx, w, h, 12, true),
+    cutout    :true,
+        lines:[
         { text:"LA VOIX DU RAIL - samedi 9 novembre 2024", size:0.07,  color:INK, weight:700, align:"center" },
         { text:"La rame 8847 percute un butoir",          size:0.105, color:"#7f1d1d", weight:700, align:"center" },
         { text:"Hier soir, 8 novembre, les freins de la voiture 6 n'ont pas répondu.", size:0.075, color:INK, align:"center" },
@@ -172,7 +194,9 @@ const PRESS:Document = {
 // La note aux agents, datée de ce soir
 const MEMO:Document = {
     background:"#e6e1d0",
-    lines:[
+    decorate  :(ctx, w, h) => agedPaper(ctx, w, h, 13, true),
+    cutout    :true,
+        lines:[
         { text:"NOTE AUX AGENTS - 13 mars 2026", size:0.08,  color:"#7f1d1d", weight:700, align:"center" },
         { text:"La rame 8847 reprend le service ce soir, départ 23:47.",    size:0.085, color:INK, weight:700, align:"center" },
         { text:"Ne pas évoquer l'arrêté du 8 novembre 2024 aux voyageurs.", size:0.075, color:INK, align:"center" },
@@ -181,7 +205,9 @@ const MEMO:Document = {
 // Le post-it collé sur la machine
 const NOTE:Document = {
     background:"#f2d95c",
-    lines:[
+    decorate  :(ctx, w, h) => agedPaper(ctx, w, h, 15, false),
+    cutout    :true,
+        lines:[
         { text:"J'ai prévenu trois fois. Personne n'a répondu.", size:0.14, color:INK, align:"center", font:`"Segoe Print", "Comic Sans MS", cursive` },
         { text:"Comme avant le 8 novembre 2024.",               size:0.085, color:"#7f1d1d", align:"center", font:`"Segoe Print", "Comic Sans MS", cursive` },
     ],
@@ -206,7 +232,10 @@ function hitbox(name:string, size:number, position:Vector3, parent:AbstractMesh[
 }
 
 /* BILLET posé sur le siège 42 */
-const paper = createMaterial("interactions.paper", { color:new Color3(0.9, 0.87, 0.76), emissive:new Color3(0.22, 0.2, 0.15) });
+// Papiers posés dans le décor : texture de papier usé (jaunie, tachée, bords rongés), jamais neuve
+const paper    = wornPaperMaterial("interactions.paper", 21);
+const reportPaper = wornPaperMaterial("interactions.report.paper", 22, "#dcd8cb");
+const receiptPaper = wornPaperMaterial("interactions.receipt.paper", 23, "#e0d9c4");
 const ticketMesh = MeshBuilder.CreateBox("interactions.ticket", { width:0.3, height:0.012, depth:0.16 }, scene);
 ticketMesh.parent     = wagonRoot;
 ticketMesh.position.set(0.9, WAGON.FLOOR_Y + 0.51, -0.95);
@@ -228,10 +257,28 @@ addToZones(suitcase, ["hall"]);
 const report = MeshBuilder.CreateBox("interactions.report", { width:0.42, height:0.015, depth:0.3 }, scene);
 report.position.set(48, H + 0.93, 111.15);
 report.rotation.y = -0.2;
-report.material   = paper;
+report.material   = reportPaper;
 addToZones(report, ["depot"]);
 
+/* REÇU DE LA CONSIGNE N°42, laissé sur une caisse de la halle, à côté de la cloche */
+const crate = MeshBuilder.CreateBox("interactions.receipt.crate", { width:0.6, height:0.5, depth:0.6 }, scene);
+crate.position.set(9.6, H + 0.25, 52);
+crate.material        = MATERIALS.steelPlain;
+crate.checkCollisions = true;
+addToZones(crate, ["hall"]);
+const receipt = MeshBuilder.CreateBox("interactions.receipt", { width:0.3, height:0.012, depth:0.2 }, scene);
+receipt.position.set(9.6, H + 0.51, 52);
+receipt.rotation.y = -0.4;
+receipt.material   = receiptPaper;
+addToZones(receipt, ["hall"]);
+
 let lastTicketRead = false; // Le billet final a-t-il été lu ?
+// Objets ramassés : une fois pris, ils DISPARAISSENT du décor (on les relit dans le sac, I)
+const taken = new Set<string>();
+function pickUp(id:string, ...meshes:AbstractMesh[]):void {
+    taken.add(id);
+    meshes.forEach(mesh => mesh.setEnabled(false));
+}
 
 // Montre un document et le garde dans le sac
 function read(name:string, doc:Document):void {
@@ -259,6 +306,24 @@ const seats:Interactable[] = [
     },
 }));
 
+/* PORTES DE DESCENTE : il faut VISER la porte pour descendre. Un E donné près du levier ne fait donc
+   jamais descendre par erreur (le levier et la porte sont deux objets distincts, choisis au réticule).
+   Le quai est à droite (+X), sauf au terminus où la consigne est à gauche (-X). */
+const exits:Interactable[] = ([1, -1] as const).map(side => ({
+    hitbox   : hitbox(`interactions.exit.${side}`, 1.1, new Vector3(side * (WAGON.HALF_WIDTH - 0.15), WAGON.FLOOR_Y + 1.0, WAGON.DOOR_Z), wagonRoot),
+    visuals  : [],
+    label    : "E : descendre",
+    reach    : 2.4,
+    precise  : true,
+    available: () => canDescend() && exitSide() === side,
+    use      : descend,
+}));
+
+/* CONSIGNE N°42 : fermée tant que le voyageur n'a pas le billet, le reçu et les pièces de l'atelier
+   (inquiry.ts : tout cela a déjà été exigé avant le départ et à la halte, donc elle s'ouvre toujours).
+   Premier E : la porte s'ouvre. Second E : on prend le billet final. */
+let lockerState:"closed" | "opening" | "open" = "closed";
+
 const items:Interactable[] = [
     leverItem,
     {
@@ -269,7 +334,7 @@ const items:Interactable[] = [
         use      : () => {
             ticketTaken = true;
             addClue("billet");
-            ticketMesh.setEnabled(false);
+            pickUp("billet", ticketMesh);
             read("Billet de la place 42", TICKET);
             think("ticket");
             playFlashback("place42"); // Souvenir bref : le haut du siège et l'heure figée
@@ -279,22 +344,30 @@ const items:Interactable[] = [
         hitbox   : hitbox("interactions.press.hit", 0.7, newspaperPosition),
         visuals  : [newspaper],
         label    : "E : lire le journal",
-        available: () => !playerOnBoard,
-        use      : () => { read("Journal du 9 novembre 2024", PRESS); addClue("journal"); think("press"); playFlashback("accident"); },
+        available: () => !playerOnBoard && !taken.has("journal"),
+        use      : () => { pickUp("journal", newspaper); read("Journal du 9 novembre 2024", PRESS); addClue("journal"); think("press"); playFlashback("accident"); },
     },
     {
         hitbox   : hitbox("interactions.memo.hit", 0.55, memoPosition),
         visuals  : [memo],
         label    : "E : lire la note",
-        available: () => !playerOnBoard,
-        use      : () => { read("Note aux agents", MEMO); addClue("note"); think("memo"); },
+        available: () => !playerOnBoard && !taken.has("note"),
+        use      : () => { pickUp("note", memo); read("Note aux agents", MEMO); addClue("note"); think("memo"); },
     },
     {
         hitbox   : hitbox("interactions.suitcase.hit", 0.9, suitcase.position.add(new Vector3(0, 0.35, 0))),
         visuals  : [suitcase],
         label    : "E : examiner la valise",
-        available: () => !playerOnBoard,
-        use      : () => { read("Étiquette de la valise", LUGGAGE); addClue("valise"); think("luggage"); },
+        available: () => !playerOnBoard && !taken.has("valise"),
+        use      : () => { pickUp("valise", suitcase); read("Étiquette de la valise", LUGGAGE); addClue("valise"); think("luggage"); },
+    },
+    {
+        // Reçu de la consigne n°42 : le lien entre la consigne du terminus et la place 42
+        hitbox   : hitbox("interactions.receipt.hit", 0.6, receipt.position),
+        visuals  : [receipt],
+        label    : "E : ramasser le reçu",
+        available: () => !playerOnBoard && !taken.has("recu"),
+        use      : () => { pickUp("recu", receipt); read("Reçu de la consigne 42", RECEIPT); addClue("recu"); think("receipt"); },
     },
     {
         // Cloche de départ : elle sonne autant de fois qu'on le veut (aucun écran ne s'ouvre)
@@ -308,42 +381,67 @@ const items:Interactable[] = [
         hitbox   : hitbox("interactions.report.hit", 0.7, report.position),
         visuals  : [report],
         label    : "E : lire le rapport de maintenance",
-        available: () => !playerOnBoard,
-        use      : () => { read("Rapport de maintenance", REPORT); think("report"); playFlashback("freins"); },
+        available: () => !playerOnBoard && !taken.has("rapport"),
+        use      : () => {
+            pickUp("rapport", report);
+            read("Rapport de maintenance", REPORT);
+            addClue("rapport");
+            think("report");
+            think("echoFreins"); // La voix d'une femme, au loin : le défaut des freins de la voiture 6
+            playFlashback("freins");
+        },
     },
     {
         hitbox   : hitbox("interactions.postit.hit", 0.55, postItPosition),
         visuals  : [postIt],
         label    : "E : lire le post-it",
-        available: () => !playerOnBoard,
-        use      : () => { read("Post-it", NOTE); think("postit"); playFlashback("avertissement"); },
+        available: () => !playerOnBoard && !taken.has("postit"),
+        use      : () => { pickUp("postit", postIt); read("Post-it", NOTE); addClue("postit"); think("postit"); playFlashback("avertissement"); },
     },
     {
-        // Mur de l'équipe de maintenance (salle des machines) : on examine les photos
+        // Mur de l'équipe de maintenance (salle des machines) : on examine les photos (le mur reste en place)
         hitbox   : hitbox("interactions.team.hit", 1.6, teamWallPosition),
         visuals  : teamWallMeshes,
         label    : "E : examiner les photos de l'équipe",
         reach    : 5,
         available: () => !playerOnBoard,
-        use      : () => { read("Photos de l'équipe", TEAM_PHOTOS); think("photos"); playFlashback("equipe"); },
+        use      : () => { read("Photos de l'équipe", TEAM_PHOTOS); addClue("photos"); think("photos"); playFlashback("equipe"); },
     },
     {
-        // Levier d'aiguillage de la halte : sans lui, le train ne repart pas vers le tunnel (switches.ts)
+        // Levier d'aiguillage de la halte : il ne se règle qu'une fois l'atelier compris (inquiry.ts)
         hitbox   : hitbox("interactions.switch.hit", 1.1, switchPosition.add(new Vector3(0, 0.8, 0))),
         visuals  : switchVisuals,
-        label    : () => route.set ? "Aiguillage réglé sur le tunnel" : "E : régler l'aiguillage sur le tunnel",
+        label    : () => route.set ? "Aiguillage réglé sur le tunnel"
+            : switchReady() ? "E : régler l'aiguillage sur le tunnel"
+            : `Aiguillage verrouillé - il manque ${missingDepotClues()}`,
         reach    : 3.2,
         available: () => !playerOnBoard && train.state === "halted",
-        use      : () => { if( !route.set ) { throwSwitch(); think("switch"); } },
+        use      : () => {
+            if( route.set ) return;
+            if( !switchReady() ) { playMetalHit(0.3); think("switchLocked"); return; }
+            throwSwitch();
+            think("switch");
+        },
     },
     {
         hitbox   : hitbox("interactions.locker.hit", 1.2, LOCKER.POSITION.add(new Vector3(-0.2, 0.9, 0))),
         visuals  : [],
-        label    : "E : prendre ce que contient la consigne",
-        // Une fois le billet final lu, la consigne n'est plus proposée (sinon l'invite reste affichée pendant la fin)
+        label    : () => lockerState === "open" ? "E : prendre le billet de la consigne 42"
+            : lockerState === "opening" ? ""
+            : lockerReady() ? "E : ouvrir la consigne 42" : "Consigne 42 fermée - il manque un indice",
         available: () => !playerOnBoard && train.state === "arrived" && !lastTicketRead,
         use      : () => {
+            if( lockerState === "opening" ) return;
+            if( lockerState === "closed" ) {
+                if( !lockerReady() ) { playMetalHit(0.3); think("lockerSealed"); return; }
+                lockerState = "opening";
+                openLocker();
+                // La porte met LOCKER.OPEN_DURATION secondes à s'ouvrir : on attend avant de proposer le billet
+                window.setTimeout(() => { lockerState = "open"; }, LOCKER.OPEN_DURATION * 1000);
+                return;
+            }
             lastTicketRead = true;
+            pickUp("billetFinal", lockerTicket);
             holdDocument(LAST_TICKET);
             think("last");
             showDeparture(600); // L'horloge de la gare atteint enfin 23:47
@@ -351,6 +449,7 @@ const items:Interactable[] = [
     },
 ];
 
+items.push(...exits);
 items.push(...seats);
 
 const REACH = 3; // Distance maximale du personnage à l'objet (m)
@@ -395,7 +494,9 @@ hooksRenderLoop.set("interactions.aim", () => {
     const action = isBagOpen()  ? ""
         : isHolding()           ? "E : ranger dans le sac"
         : label ?? (playerSeated ? "E : se lever" : doorPrompt());
-    setPrompt("interactions", [haltPrompt(), action].filter(Boolean).join("  ·  "));
+    // Levier actionné : le train attend que le voyageur s'asseye (wagon_onRails.ts)
+    const sit = waitingForSeat() && !isHolding() ? SIT_MESSAGE : "";
+    setPrompt("interactions", [sit, haltPrompt(), action].filter(Boolean).join("  ·  "));
 });
 
 // Choix dans le sac : flèches ou Q / D (codes physiques)

@@ -25,7 +25,10 @@ export type VoiceId =
     | "pensee_announce" | "pensee_luggage" | "pensee_memo" | "pensee_rule" | "pensee_train" | "pensee_locked"
     | "pensee_sealed" | "pensee_seat" | "pensee_ticket" | "pensee_sit" | "pensee_depot" | "pensee_report"
     | "pensee_postit" | "pensee_tunnel" | "pensee_terminus"
-    | "pensee_switchhint" | "pensee_switch" | "pensee_photos";
+    | "pensee_switchhint" | "pensee_switch" | "pensee_photos"
+    | "pensee_receipt" | "pensee_switchlocked" | "pensee_lockersealed" | "pensee_shadow" | "pensee_knock" | "pensee_glimpse"
+    // Voix du passé : une femme (freins de la voiture 6) et un enfant (vitesse du train avant 23:47)
+    | "voix_femme_freins" | "voix_enfant_vitesse";
 export type VoiceKind = "gare" | "train" | "pensee";
 
 const FILES:Record<string, string> = {
@@ -64,6 +67,14 @@ const FILES:Record<string, string> = {
     pensee_switchhint  : "./audio/pensee_switchhint.mp3",
     pensee_switch      : "./audio/pensee_switch.mp3",
     pensee_photos      : "./audio/pensee_photos.mp3",
+    pensee_receipt     : "./audio/pensee_receipt.mp3",
+    pensee_switchlocked: "./audio/pensee_switchlocked.mp3",
+    pensee_lockersealed: "./audio/pensee_lockersealed.mp3",
+    pensee_shadow      : "./audio/pensee_shadow.mp3",
+    pensee_knock       : "./audio/pensee_knock.mp3",
+    pensee_glimpse     : "./audio/pensee_glimpse.mp3",
+    voix_femme_freins  : "./audio/voix_femme_freins.mp3",
+    voix_enfant_vitesse: "./audio/voix_enfant_vitesse.mp3",
     jingle              : "./sons/jingle_sncf.mp3",
     ambiance            : "./sons/ambiance_gare_nuit.mp3",
     neon                : "./sons/neon_claque.mp3",

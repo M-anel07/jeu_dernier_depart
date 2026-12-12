@@ -106,10 +106,12 @@ export const TRACK_PATH = [
     new Vector3(66, 0, 118),  // Sortie du dépôt
     new Vector3(74, -0.15, 118), // Portail du tunnel : la voie y est orientée plein est (+X)…
     new Vector3(82, -0.6, 118),  // …car ses deux voisins ont le même z (tangente Catmull-Rom = (P+1 − P−1) / 2)
-    new Vector3(90, -1.7, 112),  // Le tunnel tourne vers le sud en descendant
-    new Vector3(94, -3, 98),
-    new Vector3(94, -4, 78),
-    new Vector3(94, -4, 58),
+    new Vector3(90, -1.7, 113),  // Le tunnel tourne vers le sud en descendant
+    new Vector3(96, -2.4, 104),  // Première courbe : la voie s'écarte vers l'est, la pente s'accentue
+    new Vector3(92, -3.2, 92),   // Deuxième courbe (en S) : retour vers l'ouest
+    new Vector3(96, -3.8, 80),   // Troisième courbe : nouveau virage serré dans le noir
+    new Vector3(93, -4, 68),     // La voie se redresse
+    new Vector3(94, -4, 57),     // Dernière ligne droite (alignée sur le quai d'arrivée : x = 94)
     new Vector3(94, -4, 27),  // Butoir de la salle des consignes (le wagon de 12 m y tient en entier)
 ];
 export const WAGON      = {
@@ -181,13 +183,13 @@ export const PARTICLES  = {
     // Étincelles : petites, vives, rapides, qui retombent vite
     SPARKS: {
         CAPACITY    : 200,
-        EMIT_RATE   : 40,
+        EMIT_RATE   : 60,
         EMIT_BOX    : 0.03, // Demi-taille de la zone d'apparition
         COLOR1      : new Color4(1, 0.9, 0.4, 1),
         COLOR2      : new Color4(1, 0.5, 0.1, 1),
         COLOR_DEAD  : new Color4(0.5, 0.1, 0, 0),
-        SIZE_MIN    : 0.02,
-        SIZE_MAX    : 0.05,
+        SIZE_MIN    : 0.04,
+        SIZE_MAX    : 0.1,
         LIFE_MIN    : 0.2,
         LIFE_MAX    : 0.5,
         DIRECTION1  : new Vector3(-0.5, 1, -1),
@@ -202,7 +204,7 @@ export const PARTICLES  = {
         EMIT_RATE   : 25,
         EMIT_BOX_X  : 0.05,
         EMIT_BOX_Z  : 0.1,
-        COLOR1      : new Color4(0.6, 0.55, 0.45, 0.4),
+        COLOR1      : new Color4(0.6, 0.55, 0.45, 0.55),
         COLOR2      : new Color4(0.5, 0.45, 0.4, 0.3),
         COLOR_DEAD  : new Color4(0.5, 0.45, 0.4, 0),
         SIZE_MIN    : 0.15,

@@ -20,6 +20,10 @@
     <!-- Voile de tension autour de l'ombre (stalker.ts) -->
     <div id="dread" aria-hidden="true"></div>
     <!-- Compteur et contenu du sac (inventory.ts) -->
+    <!-- Réveil (wake.ts) : paupières qui s'ouvrent, puis rappel du sac -->
+    <div id="wake" hidden aria-hidden="true"><div class="lid top"></div><div class="lid bottom"></div></div>
+    <div id="wake-hint" hidden role="status">Votre billet est déjà dans le sac : <kbd>I</kbd> pour l'ouvrir</div>
+
     <div id="bag-badge"><kbd>I</kbd> Sac · <span id="bag-count">1</span></div>
     <section id="bag" aria-label="Votre sac" hidden>
       <h2>Votre sac</h2>
@@ -104,9 +108,16 @@
 
     <!-- Écran de fin (affiché par ending.ts) -->
     <div id="ending" hidden>
+      <p class="ending-game">Dernier départ</p>
       <p class="ending-date">Vendredi 13 mars 2026 - 23:47</p>
       <p class="ending-title">Train 8847. En partance.</p>
       <p class="ending-sub">Voiture 6. Place 42.</p>
+      <div class="ending-credits">
+        <p>Un jeu d'exploration narratif en 3D</p>
+        <p>Babylon.js - TypeScript - Vite</p>
+        <p>Voix : Fish Audio - Sons : Web Audio API</p>
+        <p>Décors, textures et personnages générés dans le code</p>
+      </div>
       <button id="restart" type="button">Revenir au quai</button>
     </div>
 

@@ -1,7 +1,7 @@
 // src/wagon/door.ts
 import { Animation, AnimationEvent, Mesh, MeshBuilder, TransformNode } from "@babylonjs/core";
 import { scene } from "./base.ts";
-import { DOOR } from "./config.ts";
+import { DOOR, STATION } from "./config.ts";
 import { MATERIALS } from "./materials.ts";
 import { createSign } from "./signage.ts";
 import { addToZones } from "./zones.ts";
@@ -9,6 +9,12 @@ import { addToZones } from "./zones.ts";
 /*
     Grille de sécurité en travers de la voie. Elle bloque le départ tant que le levier
     d'arrêt d'urgence n'a pas été actionné, puis remonte entre ses deux piliers.
+
+    BLOCAGE PHYSIQUE À PIED : tant que la grille est fermée, on ne peut en aucun cas franchir ce
+    passage. Les barreaux, les deux piliers de béton et le linteau ont des collisions, deux massifs de
+    béton comblent le vide entre les piliers et les bords de l'ouverture du pignon, et un mur invisible
+    (plus haut qu'un saut) ferme toute la largeur de l'ouverture. La levée de la grille (levier,
+    openDoor) retire les collisions de la grille et du mur invisible : le train passe, rien d'autre ne change.
 */
 
 const { DOOR_WIDTH, DOOR_HEIGHT, DOOR_DEPTH, PILLAR_WIDTH, PILLAR_EXCEDENT, INITIAL_POS } = DOOR;
@@ -30,6 +36,7 @@ door.name       = 'door.door';
 door.material   = MATERIALS.steelPlain;
 door.position.y = DOOR_HEIGHT / 2;
 door.parent     = doorRoot;
+door.checkCollisions = true; // Barreaux pleins : on ne passe pas à pied tant qu'elle est fermée
 addToZones(door, ["hall"]); // La grille est au fond de la halle : éclairée comme elle
 
 // Panneau d'avertissement fixé sur la grille (il monte avec elle)
@@ -47,13 +54,35 @@ for (const s of [-1, 1]) {
     pillar.position.set(s * (DOOR_WIDTH + PILLAR_WIDTH) / 2, (DOOR_HEIGHT + 0.4) / 2, 0);
     pillar.parent   = doorRoot;
     pillar.material = MATERIALS.concreteDark;
+    pillar.checkCollisions = true;
     addToZones(pillar, ["hall"]);
 }
 const lintel = MeshBuilder.CreateBox('door.top', { width:DOOR_WIDTH + side * 2, height:0.25, depth:side }, scene);
 lintel.position.y = DOOR_HEIGHT + 0.5;
 lintel.parent     = doorRoot;
 lintel.material   = MATERIALS.concreteDark;
+lintel.checkCollisions = true;
 addToZones(lintel, ["hall"]);
+
+/* MASSIFS DE BÉTON entre les piliers et les bords de l'ouverture du pignon nord : sans eux, un
+   jour de 0,7 m resterait de chaque côté de la grille. Ils sont pleins (collisions) et visibles. */
+const halfOpening = STATION.HALL.TRACK_OPENING_W / 2;   // Demi-largeur de l'ouverture du pignon
+const innerEdge   = (DOOR_WIDTH + PILLAR_WIDTH) / 2 + side / 2; // Face extérieure des piliers
+const fillWidth   = halfOpening + 0.05 - innerEdge;
+for (const s of [-1, 1]) {
+    const fill = MeshBuilder.CreateBox(`door.fill.${s}`, { width:fillWidth, height:STATION.HALL.TRACK_OPENING_H, depth:side }, scene);
+    fill.parent     = doorRoot;
+    fill.position.set(s * (innerEdge + fillWidth / 2), STATION.HALL.TRACK_OPENING_H / 2, 0);
+    fill.material   = MATERIALS.concreteDark;
+    fill.checkCollisions = true;
+    addToZones(fill, ["hall"]);
+}
+// Mur invisible sur toute la largeur de l'ouverture, au pignon : il double la grille (aucun contournement)
+const seal = MeshBuilder.CreateBox("door.seal", { width:STATION.HALL.TRACK_OPENING_W + 0.3, height:10, depth:0.3 }, scene);
+seal.position.set(doorRoot.position.x, 4, STATION.HALL.Z_END - 0.5);
+seal.isVisible       = false;
+seal.isPickable      = false;
+seal.checkCollisions = true;
 
 /* ANIMATIONS */
 const DOOR_FRAMERATE = 48;
@@ -78,7 +107,12 @@ function slideTo(target:number):void {
 }
 export function openDoor():void {
     slideTo(DOOR_OPEN_Y);
+    // Grille levée : les barreaux et le mur invisible ne bloquent plus (le train, lui, ne dépend pas des collisions)
+    door.checkCollisions = false;
+    seal.checkCollisions = false;
 }
 export function closeDoor():void {
     slideTo(DOOR_CLOSED_Y);
+    door.checkCollisions = true;
+    seal.checkCollisions = true;
 }

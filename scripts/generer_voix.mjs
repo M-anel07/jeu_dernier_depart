@@ -12,8 +12,13 @@
     dernière phrase des pensées inquiètes ou très proches du voyageur (INQUIETES).
 
     Règles de sécurité :
-    - la clé (FISH_API_KEY) et l'identifiant de voix (FISH_VOICE_ID) viennent de .env, qui est
-      ignoré par git (.gitignore) ; ils ne sont jamais affichés ni écrits ailleurs ;
+    - la clé (FISH_API_KEY) et les identifiants de voix viennent de .env, qui est ignoré par git
+      (.gitignore) ; ils ne sont jamais affichés ni écrits ailleurs. Variables (voir .env.example) :
+        FISH_API_KEY          clé de l'API
+        FISH_VOICE_ID         voix du voyageur (les pensées)
+        FISH_VOICE_ID_FEMME   voix de femme (voix_femme_freins : le défaut des freins de la voiture 6)
+        FISH_VOICE_ID_ENFANT  voix d'enfant (voix_enfant_vitesse : le train va trop vite avant 23:47)
+      Une voix dont l'identifiant manque est simplement ignorée (le jeu garde alors son sous-titre) ;
     - seul le modèle GRATUIT est demandé (MODELE) : aucun crédit payant n'est visé ;
     - un fichier déjà présent dans public/audio n'est écrasé QUE avec --regenerer, et jamais les cinq
       premières voix (PROTEGEES), ni les annonces gare_* et train_* (absentes de VOICES) ;
@@ -33,10 +38,16 @@ const PAUSE_MS = 1500;                           // Délai entre deux appels (m�
 const PROTEGEES = new Set([
     "pensee_quai", "pensee_voie_fermee", "pensee_accident_2024", "pensee_cloche", "pensee_billet_final",
 ]);
+// Voix du passé : fichier -> variable de .env qui donne l'identifiant de la voix (femme ou enfant).
+// Elles ne sont pas des pensées du voyageur : pas de balise [soft] ni [whispering], seulement des pauses.
+const ACTEURS = {
+    voix_femme_freins  : "FISH_VOICE_ID_FEMME",
+    voix_enfant_vitesse: "FISH_VOICE_ID_ENFANT",
+};
 // Pensées inquiètes ou très proches du voyageur : leur dernière phrase est chuchotée
 const INQUIETES = new Set([
     "quiet", "steps", "memorial", "luggage", "memo", "locked", "sealed", "ticket", "sit", "report",
-    "postit", "tunnel", "terminus", "photos",
+    "postit", "tunnel", "terminus", "photos", "switchLocked", "lockerSealed", "shadow", "knock", "glimpse",
 ]);
 
 // Lit .env à la main (aucune dépendance) : lignes CLE=valeur, guillemets facultatifs
@@ -71,7 +82,9 @@ function texteParle(pensee) {
 
 // Ajoute les balises d'expression : [soft] au début, [pause] entre les phrases, [long pause] après des
 // points de suspension, [whispering] devant la dernière phrase des pensées inquiètes
-function baliser(id, texte) {
+function baliser(id, texte, nom) {
+    // Voix du passé (femme, enfant) : le texte tel quel, avec de simples pauses entre les phrases
+    if (ACTEURS[nom]) return texte.split(/(?<=[.!?])\s+/).filter(Boolean).join(" [pause] ");
     const phrases = texte.split(/(?<=[.!?])\s+/).filter(Boolean);
     const dernier = phrases.length - 1;
     const morceaux = phrases.map((phrase, i) => {
@@ -97,7 +110,7 @@ async function main() {
     const manquantes = Object.entries(fichiers)
         .filter(([id, nom]) => pensees[id] && !PROTEGEES.has(nom)
             && (regenerer || !existsSync(join(SORTIE, `${nom}.mp3`))))
-        .map(([id, nom]) => ({ id, nom, texte: baliser(id, texteParle(pensees[id])) }));
+        .map(([id, nom]) => ({ id, nom, texte: baliser(id, texteParle(pensees[id]), nom) }));
 
     if (!manquantes.length) {
         console.log("Aucune voix à produire : tous les fichiers de public/audio existent déjà.");
@@ -108,8 +121,8 @@ async function main() {
     if (process.argv.includes("--liste")) return;
 
     const env = lireEnv();
-    const cle = env.FISH_API_KEY, voix = env.FISH_VOICE_ID;
-    if (!cle || !voix) {
+    const cle = env.FISH_API_KEY;
+    if (!cle || !env.FISH_VOICE_ID) {
         console.error("FISH_API_KEY et FISH_VOICE_ID doivent être renseignés dans .env (ignoré par git).");
         process.exitCode = 1;
         return;
@@ -117,6 +130,12 @@ async function main() {
 
     let faits = 0;
     for (const v of manquantes) {
+        // Voix à utiliser : celle de la femme ou de l'enfant pour les voix du passé, sinon celle du voyageur
+        const voix = ACTEURS[v.nom] ? env[ACTEURS[v.nom]] : env.FISH_VOICE_ID;
+        if (!voix) {
+            console.warn(`Ignoré ${v.nom}.mp3 : ${ACTEURS[v.nom]} absent de .env.`);
+            continue;
+        }
         let reponse;
         try {
             reponse = await fetch(ADRESSE, {

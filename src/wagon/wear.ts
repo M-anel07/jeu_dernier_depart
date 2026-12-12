@@ -1,5 +1,7 @@
 // src/wagon/wear.ts
-import { seededRandom } from "./materials.ts";
+import { Color3, DynamicTexture, type StandardMaterial } from "@babylonjs/core";
+import { scene } from "./base.ts";
+import { createMaterial, seededRandom } from "./materials.ts";
 
 /*
     Usure dessinée directement dans le canvas d'un document : jaunissement, poussière,
@@ -197,3 +199,64 @@ export function grime(ctx:Ctx, size:number, base:string, seed:number, scratches:
     }
 }
 
+
+/*
+    Papier usé : jaunissement, poussière, auréoles de moisissure, pliures, coins mangés et bords rongés.
+    Sert à TOUS les documents et papiers posés dans le décor (journal, note, rapport, post-it, billets,
+    reçu de consigne) : rien n'y est jamais neuf. Les dégâts restent dans les marges, le texte se lit.
+    `seed` rend chaque papier différent ; `stained` ajoute une trace sombre (café, eau, sang séché).
+*/
+export function agedPaper(ctx:Ctx, w:number, h:number, seed = 77, stained = true):void {
+    const rand = seededRandom(seed);
+    ctx.save();
+    // 1. Jaunissement général, plus marqué sur les bords (dégradé radial inversé)
+    const yellow = ctx.createRadialGradient(w / 2, h / 2, h * 0.25, w / 2, h / 2, h * 0.95);
+    yellow.addColorStop(0, "rgba(120, 90, 40, 0)");
+    yellow.addColorStop(1, "rgba(120, 90, 40, 0.38)");
+    ctx.fillStyle = yellow;
+    ctx.fillRect(0, 0, w, h);
+    // 2. Poussière et grains de saleté
+    for (let i = 0; i < 1100; i++) {
+        ctx.fillStyle = `rgba(70, 52, 30, ${rand() * 0.3})`;
+        const r = 0.5 + rand() * 1.8;
+        ctx.fillRect(rand() * w, rand() * h, r, r);
+    }
+    // 3. Auréoles d'humidité sur les bords (jamais au centre : le texte reste net)
+    ctx.fillStyle = "rgba(95, 70, 35, 0.16)";
+    blob(ctx, rand, w * 0.1, h * 0.82, h * 0.2, 22, 0.35);
+    blob(ctx, rand, w * 0.92, h * 0.14, h * 0.14, 20, 0.35);
+    // 4. Trace sombre dans un coin (café, eau sale ou sang séché)
+    if( stained ) {
+        ctx.fillStyle = "rgba(75, 16, 12, 0.5)";
+        blob(ctx, rand, w * 0.93, h * 0.9, h * 0.05, 14, 0.6);
+    }
+    // 5. Pliures : une verticale et une horizontale, claires puis sombres
+    for (const [x0, y0, x1, y1] of [[0.5, 0, 0.51, 1], [0, 0.5, 1, 0.49]]) {
+        ctx.strokeStyle = "rgba(255, 250, 235, 0.22)";
+        ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(x0 * w, y0 * h); ctx.lineTo(x1 * w, y1 * h); ctx.stroke();
+        ctx.strokeStyle = "rgba(60, 45, 25, 0.22)";
+        ctx.beginPath(); ctx.moveTo(x0 * w + 2, y0 * h + 2); ctx.lineTo(x1 * w + 2, y1 * h + 2); ctx.stroke();
+    }
+    ctx.restore();
+    tornEdges(ctx, rand, w, h); // Bords rongés : le panneau doit être créé avec cutout
+}
+
+/*
+    Matériau d'un papier posé dans le décor (billet sur le siège, rapport sur l'établi, billet de la
+    consigne) : une texture de papier usé (agedPaper) au lieu d'une couleur unie et neuve. La
+    texture a un canal alpha : les bords rongés et les coins mangés sont réellement transparents.
+*/
+export function wornPaperMaterial(name:string, seed:number, base = "#e6dcc3"):StandardMaterial {
+    const texture = new DynamicTexture(`${name}.texture`, { width:384, height:256 }, scene, true);
+    const ctx = texture.getContext() as unknown as Ctx;
+    ctx.clearRect(0, 0, 384, 256);
+    ctx.fillStyle = base;
+    ctx.fillRect(0, 0, 384, 256);
+    agedPaper(ctx, 384, 256, seed);
+    texture.update();
+    texture.hasAlpha = true;
+    const material = createMaterial(name, { texture, color:Color3.White(), emissive:new Color3(0.2, 0.18, 0.13) });
+    material.useAlphaFromDiffuseTexture = true;
+    return material;
+}

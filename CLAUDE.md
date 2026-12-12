@@ -226,6 +226,20 @@ Ce projet est un jeu d'exploration narratif 3D en **TypeScript (`.ts`)** sous **
 
 ---
 
+## 2 undecies. Enquête conditionnée, assise, ombre 3D, tension et révélation finale
+
+- **Indices et conditions** (`inquiry.ts`) : `billet`, `recu`, `journal`, `note`, `valise`, `rapport`, `postit`, `photos`. Levier d'arrêt d'urgence : billet de la place 42 **et** reçu de consigne (caisse du quai, `interactions.ts`) **et** deux preuves parmi journal, note, valise. Aiguillage du dépôt : deux preuves parmi rapport, post-it, photos. **Consigne n°42** (lien explicite Place 42 / Voiture 6 / Train 8847) : billet + reçu + aiguillage réglé ; deux appuis sur E (ouvrir, puis prendre le billet final). Tout est exigé avant d'être nécessaire : aucun blocage définitif.
+- **Levier et descente séparés** : E sur le levier n'ouvre plus la porte du train. On descend en visant une porte (`wagon_player_collision.ts` : `canDescend`, `descend`, `exitSide`). Après le levier, le train n'attend que le voyageur ASSIS : `Merci de vous asseoir pour que le train puisse partir.` (`wagon_onRails.ts`, `waitingForSeat`).
+- **Objets ramassés** : journal, note, valise, reçu, rapport, post-it, billets disparaissent du décor (`pickUp`), restent lisibles dans le sac. Papiers et billets toujours usés (`wear.ts` : `agedPaper`, `wornPaperMaterial`).
+- **Lecture** : vue verrouillée tant qu'un document est tenu ou le sac ouvert (`player.ts`), `body.reading` masque réticule, rappels et sous-titres ; un souvenir (`flashback.ts`) attend que le document soit rangé.
+- **Réveil** (`wake.ts`) : paupières CSS (deux clignements), puis `Votre billet est déjà dans le sac : I pour l'ouvrir` et pastille du sac qui pulse jusqu'à la première ouverture. `prefers-reduced-motion` : sans animation.
+- **Passage de la halle** (`door.ts`) : la grille de sécurité, ses piliers, deux remplissages en béton et un mur invisible `door.seal` bloquent physiquement le passage à pied ; `openDoor()` les libère, `closeDoor()` les rétablit. (La capture mentionnée par le brief n'était pas jointe : la zone traitée est l'ouverture béton et grille au nord de la halle.)
+- **Ombre en 3D** (`shadow_figure.ts`) : silhouette humaine modelée en volumes (1,85 m, dos voûté, bras longs, billet en main), matériau noir sans éclairage avec liseré de Fresnel, jumeaux « humains » procéduraux (visage et jambes en sang, `setReveal`). Utilisée par `stalker.ts`, `tension.ts` et `collapse.ts`.
+- **Parcours moins rectiligne** : `TRACK_PATH` en S avec dénivelé doux dans le tunnel (`config.ts`) ; `tunnels.ts` : deux portails extrudés (tunnel n°2 condamné, voie de triage 12) ; `memorial.ts` : bougies (pot rouge, cire, flamme émissive) et bouquets instanciés, sur le quai et au dépôt ; `depot_wall.ts` : mur des victimes du 8 novembre 2024 (portraits en noir et blanc, noms fictifs). Particules : poussière ambiante (`wind.ts`) et étincelles plus visibles ; panneau lointain `8847 - VOIE FERMÉE` avec halo rouge pulsant (`environment.ts`).
+- **Tension progressive** (`tension.ts`) : silence initial, bruits secs hors champ de plus en plus rapprochés, pensée `knock`, puis deux apparitions furtives (≈ 1,2 s) d'une silhouette lointaine, pensée `glimpse`. Jamais pendant une lecture, un souvenir, une voix ou une apparition de l'ombre ; `shieldPause` autour de chaque événement. Toujours exactement DEUX jump scares (néon, tunnel).
+- **Voix femme et enfant** : `voix_femme_freins` (défaut de freinage, voiture 6, rame 8847, pensée `echoFreins` à la lecture du rapport) et `voix_enfant_vitesse` (voiture 6, vitesse avant 23:47, pensée `echoVitesse` à pleine vitesse vers le tunnel). Générées par `npm run voix` avec `FISH_VOICE_ID_FEMME` et `FISH_VOICE_ID_ENFANT` (noms documentés dans `.env.example`, jamais de valeur ni de clé dans le dépôt). Sans fichier mp3, le sous-titre de repli s'affiche.
+- **Fin** (`collapse.ts`, `ending.ts`) : après `Arrivée : jamais.` et l'effondrement, la vue se tourne vers l'ombre qui se révèle : le voyageur au visage en sang, puis le regard descend sur ses jambes blessées, remonte, blanc. `body.finale` masque tous les rappels. Écran final : `Dernier départ`, `Train 8847. En partance.` et courts crédits sobres.
+
 ## 5. État du projet, décisions prises et tâches restantes
 
 *(Mis à jour le 12 décembre 2026. `npx tsc --noEmit` et `npm run build` passent sans erreur ; le build tient dans `build/` avec des chemins relatifs.)*
@@ -257,3 +271,7 @@ Ce projet est un jeu d'exploration narratif 3D en **TypeScript (`.ts`)** sous **
 6. **Relecture des textes** : tirets courts uniquement, fil rouge (`8847`, `Voiture 6`, `Place 42`, `23:47`, 13 mars 2026, 8 novembre 2024) bien présent partout, rien qui dise la mort avant la fin.
 7. **Accessibilité** : tester `prefers-reduced-motion` sur l'accueil, les flash-backs et la fin ; tester une fenêtre étroite et basse pour l'écran des contrôles.
 8. **Nettoyage possible** : les modules `texture_sample.ts`, `texture_plus.ts`, `torch.ts`, `day_night_cycle.ts` et `door_player_collision.ts` ne sont pas importés par `main.ts` ; les supprimer ou les garder comme référence.
+
+### 5.4 Ajouts de la dernière passe
+- Voir §2 undecies. `npx tsc --noEmit` et `npm run build` passent.
+- **Non vérifié ici** : les mp3 `voix_femme_freins.mp3`, `voix_enfant_vitesse.mp3` et les voix `pensee_receipt`, `pensee_switchlocked`, `pensee_lockersealed`, `pensee_shadow`, `pensee_knock`, `pensee_glimpse` n'existent pas (pas de clé Fish dans ce conteneur) : lancer `npm run voix` en local avec `.env` renseigné. Le nouveau tracé courbe du tunnel (coque, mur d'arrivée, halte) et le parcours complet n'ont pas été rejoués de bout en bout après les changements ; seule la séquence de fin a été vérifiée en navigateur.

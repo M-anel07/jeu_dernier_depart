@@ -6,6 +6,8 @@ import { placeWagon } from "../wagon.ts";
 import { findTrackT, TRACK_LENGTH } from "../track.ts";
 import { setSparkRate, startParticles, stopParticles } from "../particles.ts";
 import { playBrake, playRailClack, setRumble } from "../audio.ts";
+import { playerSeated } from "../player.ts";
+import { think } from "../narrative.ts";
 
 /*
     Mouvement du train le long du tracé.
@@ -43,10 +45,21 @@ let waited = 0;        // Temps passé à bord pendant la halte
 let gotOff = false;    // Le joueur est-il descendu au dépôt ?
 let nextJoint = train.distance + JOINT;
 
+/*
+    DÉPART DE LA GARE : actionner le levier d'arrêt d'urgence ouvre la grille et PRÉPARE le départ
+    (requested). Le train ne démarre qu'une fois le voyageur ASSIS (touche E sur un siège libre) :
+    « Merci de vous asseoir pour que le train puisse partir. » Aucun échec : tant qu'il reste debout,
+    le train attend, et il peut toujours redescendre.
+*/
+export const SIT_MESSAGE = "Merci de vous asseoir pour que le train puisse partir.";
+const departure = { requested:false };
+// Le levier est actionné et le train attend que le voyageur soit assis ?
+export function waitingForSeat():boolean {
+    return departure.requested && train.state === "idle" && !playerSeated;
+}
 export function departTrain():void {
     if( train.state !== "idle" ) return;
-    train.state = "departing";
-    delay = WAGON.DEPART_DELAY;
+    departure.requested = true; // Le départ effectif est déclenché dans la boucle, une fois assis
 }
 
 // Repartir de la halte (touche R, retour à bord, ou attente trop longue)
@@ -65,6 +78,12 @@ export function hasGotOff():boolean {
 
 hooksRenderLoop.set('wagon.move', (dt:number) => {
     if( !isPlaying() ) return; // En pause, le train attend
+    // Départ de la gare : levier actionné ET voyageur assis
+    if( train.state === "idle" && departure.requested && playerSeated ) {
+        departure.requested = false;
+        train.state = "departing";
+        delay = WAGON.DEPART_DELAY;
+    }
     if( train.state === "departing" ) {
         delay -= dt;
         if( delay <= 0 ) {
@@ -91,6 +110,8 @@ hooksRenderLoop.set('wagon.move', (dt:number) => {
     // Gerbe d'étincelles au démarrage, puis quelques-unes en roulant
     setSparkRate(train.speed < WAGON.SPEED * 0.7 && train.distance < WAGON.START_DISTANCE + 30 ? 140 : 8);
     setRumble(train.speed / WAGON.SPEED);
+    // Voix d'enfant : sur le second tronçon (vers le tunnel), dès que la rame file à pleine vitesse
+    if( halted && train.speed > WAGON.SPEED * 0.8 ) think("echoVitesse");
     if( train.distance >= nextJoint ) {
         nextJoint += JOINT;
         playRailClack();

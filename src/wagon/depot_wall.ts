@@ -5,6 +5,7 @@ import { createSign, type SignLine } from "./signage.ts";
 import { MATERIALS } from "./materials.ts";
 import { scene } from "./base.ts";
 import { addToZones } from "./zones.ts";
+import { createMemorialSet } from "./memorial.ts";
 
 /*
     Salle des machines (dépôt technique) : le mur de l'équipe et les mots du problème.
@@ -149,3 +150,65 @@ WORDS.forEach(([text, x, y, width, color, size], i) => {
     word.rotation.z = Math.sin(i * 5.1) * 0.05; // Légèrement de travers : écrit à la main
     word.isPickable = false;
 });
+
+/* ========================================================================== */
+/* MUR DES VICTIMES DE L'ACCIDENT DU 8 NOVEMBRE 2024                           */
+/* ========================================================================== */
+/*
+    À l'est du mur de l'équipe, un second panneau rend hommage aux voyageurs de la voiture 6 morts
+    lors du premier accident de la rame 8847 : six portraits en noir et blanc, un ruban noir, des
+    bougies et des bouquets au pied du mur. Ce sont les victimes de 2024, jamais le voyageur de ce
+    soir : rien n'y dit ce qui l'attend (il doit comprendre seulement à la fin). Dessiné dans un
+    canvas (aucune image externe), légèrement émissif comme les autres panneaux.
+*/
+const VICTIMS:[name:string, hair:string][] = [
+    ["É. Vasseur", "#2a2a2a"], ["M. Dubois", "#8a8a8a"], ["N. Fontaine", "#1a1a1a"],
+    ["H. Marchand", "#6a6a6a"], ["Y. Perrin", "#3a3a3a"], ["C. Lemaire", "#9a9a9a"],
+];
+function drawVictims(ctx:CanvasRenderingContext2D, w:number, h:number):void {
+    ctx.fillStyle = "#101826";
+    ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = "#e5e7eb";
+    ctx.textAlign = "center";
+    ctx.font = `700 ${h * 0.085}px sans-serif`;
+    ctx.fillText("EN MÉMOIRE", w / 2, h * 0.11);
+    ctx.font = `500 ${h * 0.055}px sans-serif`;
+    ctx.fillStyle = "#94a3b8";
+    ctx.fillText("Accident du 8 novembre 2024 - Rame 8847, voiture 6", w / 2, h * 0.18, w * 0.94);
+    // Six portraits en noir et blanc, deux rangées de trois
+    const cols = 3, cellW = w / cols, cellH = (h - h * 0.22) / 2;
+    VICTIMS.forEach(([name, hair], i) => {
+        const x = (i % cols) * cellW + cellW / 2, y = h * 0.22 + Math.floor(i / cols) * cellH;
+        const pw = cellW * 0.62, ph = cellH * 0.66;
+        ctx.fillStyle = "#d4d4d4"; ctx.fillRect(x - pw / 2 - 4, y + 4, pw + 8, ph + 8);     // Cadre blanc de la photo
+        ctx.fillStyle = "#5a5a5a"; ctx.fillRect(x - pw / 2, y + 8, pw, ph);                  // Fond gris
+        ctx.fillStyle = "#8f8f8f";                                                          // Épaules
+        ctx.beginPath(); ctx.ellipse(x, y + 8 + ph, pw * 0.42, ph * 0.3, 0, Math.PI, 0); ctx.fill();
+        ctx.fillStyle = "#b4b4b4";                                                          // Visage
+        ctx.beginPath(); ctx.ellipse(x, y + 8 + ph * 0.42, pw * 0.2, ph * 0.26, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = hair;                                                               // Cheveux
+        ctx.beginPath(); ctx.ellipse(x, y + 8 + ph * 0.3, pw * 0.22, ph * 0.18, 0, Math.PI, 0); ctx.fill();
+        ctx.fillStyle = "#e5e7eb";
+        ctx.font = `600 ${h * 0.052}px sans-serif`;
+        ctx.fillText(name, x, y + ph + h * 0.075, cellW * 0.9);
+    });
+    // Ruban noir dans le coin supérieur gauche
+    ctx.fillStyle = "#000";
+    ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(w * 0.13, 0); ctx.lineTo(0, w * 0.13); ctx.fill();
+}
+const victimsBoard = createSign("depotWall.victims", {
+    width:3.4, height:2.2, background:"#101826", lines:[], emissive:true, glow:0.6, resolution:260, decorate:drawVictims,
+});
+victimsBoard.position   = new Vector3(63.4, HY + 2.3, WALL_Z);
+victimsBoard.rotation.y = Math.PI;
+victimsBoard.isPickable = false;
+// Cadre noir
+const victimsFrame = MeshBuilder.CreateBox("depotWall.victims.frame", { width:3.6, height:2.4, depth:0.03 }, scene);
+victimsFrame.position   = new Vector3(63.4, HY + 2.3, WALL_Z - 0.02);
+victimsFrame.material   = MATERIALS.steelPlain;
+victimsFrame.isPickable = false;
+addToZones(victimsFrame, ["depot"]);
+// Bougies et bouquets au pied du mur (un modèle par zone : celui du dépôt)
+const victimsMemorial = createMemorialSet("depotWall.memorial", "depot");
+for (let i = 0; i < 9; i++) victimsMemorial.candle(new Vector3(61.6 + i * 0.42, HY + 0.01, WALL_Z + 0.35 + (i % 2) * 0.22), i % 2 === 0, 1);
+for (const [x, yaw] of [[62.2, 0.2], [64.3, -0.3], [65.2, 0.1]] as const) victimsMemorial.bouquet(new Vector3(x, HY + 0.02, WALL_Z + 0.7), yaw);

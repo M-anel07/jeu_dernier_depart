@@ -60,6 +60,17 @@ const THOUGHTS = {
     switchHint: "Le train ne repartira pas avant que l'aiguillage soit réglé. Le levier est sur le quai.",
     switch    : "L'aiguillage est réglé. La voie du tunnel est libre.",
     photos    : "Leurs visages, sur ce mur. L'un d'eux a prévenu, encore et encore.",
+    // Consigne n°42, aiguillage verrouillé et lien avec la place 42
+    receipt   : "Un reçu de consigne. La 42. Même numéro que ma place.",
+    switchLocked: "L'aiguillage est verrouillé. Je dois d'abord comprendre ce qui s'est passé à l'atelier.",
+    lockerSealed: "La consigne 42 reste fermée. Il me manque encore un indice.",
+    // Voix du passé : une femme (le défaut des freins), un enfant (la vitesse du train avant 23:47)
+    echoFreins: "Les freins de la voiture 6 sont défectueux. Rame 8847. Je l'ai signalé. Trois fois.",
+    echoVitesse: "Maman, le train va trop vite. Voiture 6. Il est presque 23:47.",
+    // L'ombre et les bruits de la nuit
+    shadow    : "Même billet que le mien. Même place. Qui est-ce ?",
+    knock     : "Un coup sec derrière moi. Personne.",
+    glimpse   : "Quelqu'un se tenait là, au bout du quai. Il n'y a plus personne.",
 };
 export type Thought = keyof typeof THOUGHTS;
 
@@ -95,6 +106,14 @@ const VOICES:Record<Thought, VoiceId> = {
     switchHint: "pensee_switchhint",
     switch   : "pensee_switch",
     photos   : "pensee_photos",
+    receipt  : "pensee_receipt",
+    switchLocked: "pensee_switchlocked",
+    lockerSealed: "pensee_lockersealed",
+    echoFreins: "voix_femme_freins",   // Voix de femme (FISH_VOICE_ID_FEMME, voir scripts/generer_voix.mjs)
+    echoVitesse: "voix_enfant_vitesse", // Voix d'enfant (FISH_VOICE_ID_ENFANT)
+    shadow   : "pensee_shadow",
+    knock    : "pensee_knock",
+    glimpse  : "pensee_glimpse",
     last     : "pensee_billet_final",
 };
 

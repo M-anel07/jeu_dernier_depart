@@ -3,13 +3,15 @@ import { Color3, Mesh, MeshBuilder, TransformNode, Vector3 } from "@babylonjs/co
 import { scene } from "./base.ts";
 import { LOCKER, PALETTE } from "./config.ts";
 import { createMaterial, MATERIALS } from "./materials.ts";
+import { wornPaperMaterial } from "./wear.ts";
 import { createSign } from "./signage.ts";
 import { playCreak, playMetalHit } from "./audio.ts";
 import { addToZones } from "./zones.ts";
 
 /*
     Consigne n°42 du terminus : une armoire métallique dont la porte s'ouvre quand le joueur
-    descend du train. Elle contient le billet final.
+    descend du train. Elle contient le billet final. Elle ne s'ouvre plus d'elle-même : le voyageur doit l'ouvrir avec E,
+    une fois en possession du billet, du reçu et des pièces de l'atelier (inquiry.ts, interactions.ts).
 */
 
 const { x, y, z } = LOCKER.POSITION;
@@ -35,12 +37,14 @@ cabinet.checkCollisions = true;
 addToZones(cabinet, ["arrival"]);
 
 // Billet posé sur l'étagère, éclairé de lui-même pour attirer l'œil
-const paper = createMaterial("locker.paper", { color:new Color3(0.9, 0.86, 0.74), emissive:new Color3(0.35, 0.3, 0.2) });
-const ticket = MeshBuilder.CreateBox("locker.ticket", { width:0.17, height:0.012, depth:0.34 }, scene);
-ticket.position.set(x - 0.12, y + 0.81, z);
-ticket.rotation.y = 0.3;
-ticket.material   = paper;
-addToZones(ticket, ["arrival"]);
+// Papier usé (jauni, taché, bords rongés) : le billet n'est jamais neuf ; un peu plus lumineux pour attirer l'œil
+const paper = wornPaperMaterial("locker.paper", 31, "#ece3c8");
+paper.emissiveColor = new Color3(0.32, 0.28, 0.19);
+export const lockerTicket = MeshBuilder.CreateBox("locker.ticket", { width:0.17, height:0.012, depth:0.34 }, scene);
+lockerTicket.position.set(x - 0.12, y + 0.81, z);
+lockerTicket.rotation.y = 0.3;
+lockerTicket.material   = paper;
+addToZones(lockerTicket, ["arrival"]);
 
 // Porte articulée : le pivot est sur la charnière, la porte s'étend le long de +Z
 const hinge = new TransformNode("locker.hinge", scene);

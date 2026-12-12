@@ -38,10 +38,16 @@ export function keep(name:string, doc:Document):void {
     else selected = entries.push({ name, document:doc }) - 1;
     render();
 }
+// Le sac a-t-il déjà été ouvert une fois ? (wake.ts retire alors le rappel « le billet est dans le sac »)
+let opened = false;
+export function hasOpenedBag():boolean {
+    return opened;
+}
 export function isBagOpen():boolean {
     return playerLock.bag;
 }
 export function toggleBag(open:boolean):void {
+    if( open ) opened = true;
     playerLock.bag = open; // Sac ouvert : le voyageur ne marche pas
     if( panel ) panel.hidden = !open;
     render();
