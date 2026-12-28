@@ -17,7 +17,7 @@
         FISH_API_KEY          clé de l'API
         FISH_VOICE_ID         voix du voyageur (les pensées)
         FISH_VOICE_ID_FEMME   voix de femme (voix_femme_freins : le défaut des freins de la voiture 6)
-        FISH_VOICE_ID_ENFANT  voix d'enfant (voix_enfant_vitesse : le train va trop vite avant 23:47)
+        FISH_VOICE_ID_ENFANT  voix d'enfant (voix_enfant_vite : le train va trop vite)
       Une voix dont l'identifiant manque est simplement ignorée (le jeu garde alors son sous-titre) ;
     - seul le modèle GRATUIT est demandé (MODELE) : aucun crédit payant n'est visé ;
     - un fichier déjà présent dans public/audio n'est écrasé QUE avec --regenerer, et jamais les cinq
@@ -42,34 +42,34 @@ const PROTEGEES = new Set([
 // Elles ne sont pas des pensées du voyageur : pas de balise [soft] ni [whispering], seulement des pauses.
 const ACTEURS = {
     voix_femme_freins  : "FISH_VOICE_ID_FEMME",
-    voix_enfant_vitesse: "FISH_VOICE_ID_ENFANT",
+    voix_enfant_vite   : "FISH_VOICE_ID_ENFANT",
     souvenir_alerte    : "FISH_VOICE_ID_FEMME",
-    annonce_depart     : "FISH_VOICE_ID_FEMME",
+    annonce_embarquement: "FISH_VOICE_ID_FEMME",
     annonce_depot      : "FISH_VOICE_ID_FEMME",
-    annonce_terminus   : "FISH_VOICE_ID_FEMME",
+    annonce_arrivee    : "FISH_VOICE_ID_FEMME",
     annonce_assis      : "FISH_VOICE_ID_FEMME",
 };
 // Jeu d'acteur : balise d'émotion placée en tête, réplique par réplique (contre le ton monotone)
 const EMOTIONS = {
-    arrive:"[out of breath, relieved]", mine:"[cheerful, hurried]", guide:"[curious]", quiet:"[surprised]",
-    barrier:"[puzzled]", steps:"[uneasy]", press:"[shocked]", memorial:"[sad, troubled]", time:"[nervous]",
+    arrive:"[out of breath, relieved]", mine:"[cheerful, hurried]", chalet:"[curious]", quiet:"[surprised]",
+    barrier:"[puzzled]", steps:"[uneasy]", press:"[shocked]", memorial:"[sad, troubled]", time:"[uneasy, curious]",
     announce:"[suspicious]", luggage:"[choked up]", memo:"[angry, indignant]", bell:"[startled, excited]",
     rule:"[thoughtful]", train:"[worried]", locked:"[frustrated]", sealed:"[frustrated]", seat:"[surprised]",
     ticket:"[shocked, breathless]", sit:"[dreamy, unsettled]", depot:"[grave]", report:"[angry]",
     postit:"[bitter]", tunnel:"[scared]", terminus:"[anxious]", switchHint:"[urgent]", switch:"[relieved]",
     photos:"[moved]", receipt:"[surprised, excited]", needReceipt:"[thoughtful]", key:"[excited]",
     letter:"[moved, sad]", drawing:"[horrified]", switchLocked:"[frustrated]", lockerSealed:"[frustrated]",
-    shadow:"[scared]", knock:"[startled]", glimpse:"[scared]",
+    knock:"[startled]", dark:"[terrified, breathless]", driver:"[uneasy, whispering]",
     echoFreins:"[panicked, urgent]", echoVitesse:"[scared child, crying]",
     memAccident:"[grave, shaken]", memAlerte:"[desperate, angry]", memSeat:"[calm, then uneasy]", memEquipe:"[bitter]",
-    finTout:"[panicked, breathing fast]", finRealise:"[crying, broken]", finAdieu:"[soft, resigned, sad]",
+    finJamais:"[slow, cold, menacing]", finPartir:"[slow, broken, menacing]", finDescendu:"[crying, whispering, broken]",
     annDepart:"[cheerful station announcer]", annDepot:"[formal announcement, tense]",
-    annTerminus:"[formal announcement]", annSit:"[formal announcement, firm]",
+    annAccueil:"[formal announcement]", annTerminus:"[formal announcement]", annSit:"[formal announcement, firm]",
 };
 // Pensées inquiètes ou très proches du voyageur : leur dernière phrase est chuchotée
 const INQUIETES = new Set([
     "quiet", "steps", "memorial", "luggage", "memo", "locked", "sealed", "ticket", "sit", "report",
-    "postit", "tunnel", "terminus", "photos", "switchLocked", "lockerSealed", "shadow", "knock", "glimpse",
+    "postit", "tunnel", "terminus", "photos", "switchLocked", "lockerSealed", "knock",
 ]);
 
 // Lit .env à la main (aucune dépendance) : lignes CLE=valeur, guillemets facultatifs
@@ -152,7 +152,9 @@ async function main() {
     let faits = 0;
     for (const v of manquantes) {
         // Voix à utiliser : celle de la femme ou de l'enfant pour les voix du passé, sinon celle du voyageur
-        const voix = ACTEURS[v.nom] ? env[ACTEURS[v.nom]] : env.FISH_VOICE_ID;
+        // (le nom court, sans FISH_ devant, est accepté aussi : VOICE_ID_FEMME, VOICE_ID_ENFANT)
+        const acteur = ACTEURS[v.nom];
+        const voix = acteur ? env[acteur] || env[acteur.replace("FISH_", "")] : env.FISH_VOICE_ID;
         if (!voix) {
             console.warn(`Ignoré ${v.nom}.mp3 : ${ACTEURS[v.nom]} absent de .env.`);
             continue;

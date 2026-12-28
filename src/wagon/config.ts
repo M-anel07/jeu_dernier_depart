@@ -4,7 +4,7 @@ import {Color3, Color4, Vector3} from "@babylonjs/core";
 /*
     Configuration centrale de « Dernier départ ».
     Toutes les dimensions sont en mètres (1 unité Babylon = 1 m).
-    Repère : Y vers le haut, Z = direction de départ du train (vers la verrière au fond).
+    Repère : Y vers le haut, Z = direction de départ du train (vers le chalet et le portique au fond).
 */
 
 // Mode debug : affiche l'inspecteur Babylon et les repères. À laisser à false pour le rendu final.
@@ -27,35 +27,49 @@ export const PALETTE = {
     },
 };
 
+// Nom du terminus, affiché sur les panneaux et les papiers. Il est aussi prononcé dans l'annonce d'accueil
+// (annonce_accueil.mp3) : à régénérer avec « npm run voix » si on le change ici
+export const TERMINUS = "Combe-Noire";
+
 /* PLAN DE LA GARE */
 // Les zones sont posées le long du tracé du train (voir TRACK_PATH ci-dessous) :
-//   quai de départ (z < 30) → halle voyageurs (30 < z < 80) → triage → dépôt technique (x ≈ 48)
+//   quai de départ (z < 30) → cour du chalet (30 < z < 80) → triage → dépôt technique (x ≈ 48)
 //   → tunnel de service qui descend (x > 72) → salle des consignes souterraine (arrivée).
 export const STATION = {
     // Au-delà de ce z, la voie et le bord du quai sont fermés : on ne rejoint la rame que par le quai
     TRACK_BLOCK_Z: 46.5,
     // Sol extérieur (ballast) : rectangle [X_MIN..X_MAX] × [Z_MIN..Z_MAX] à y = 0
-    GROUND: { X_MIN: -60, X_MAX: 74, Z_MIN: -70, Z_MAX: 150 },
+    GROUND: { X_MIN: -32, X_MAX: 74, Z_MIN: -62, Z_MAX: 143 },
     // Quai de départ (voie 6) : dalle surélevée à droite de la voie (x > 0)
     PLATFORM: {
         HEIGHT   : 1.1,  // Hauteur du quai au-dessus du rail (quai « haut » de grande ligne)
         EDGE_X   : 2.2,  // Bord du quai, côté voie (le train passe en x = 0)
         BACK_X   : 10.5, // Mur du fond du quai
         Z_START  : -40,  // Extrémité sud du quai
-        Z_END    : 30,   // Le quai entre ensuite dans la halle
+        Z_END    : 30,   // Le quai s'élargit ensuite devant le chalet
         BACK_WALL_H: 4,  // Hauteur du mur du fond (la marquise de gare.ts s'y accroche sans couvrir la voie)
         MAST_X   : 8.8,  // Alignement des mâts d'éclairage
     },
-    // Halle voyageurs : grande voûte métallique qui couvre la voie et le hall
+    // Cour de la gare : bout du quai à ciel ouvert, élargi autour du chalet (zone d'éclairage « hall »)
     HALL: {
-        X_MIN    : -8,   // Mur ouest (de l'autre côté de la voie)
-        X_MAX    : 26,   // Mur est (côté hall des pas perdus)
+        X_MIN    : -8,   // Clôture ouest (de l'autre côté de la voie)
+        X_MAX    : 26,   // Clôture est (derrière le chalet)
         Z_START  : 30,
-        Z_END    : 80,   // Pignon nord = grande verrière (élément qui attire l'œil)
-        WALL_H   : 8,    // Hauteur des murs avant la naissance de la voûte
-        ARCH_STEP: 5,    // Espacement des arcs métalliques de la charpente
-        TRACK_OPENING_W: 6, // Largeur du passage du train dans le pignon nord
-        TRACK_OPENING_H: 6, // Hauteur de ce passage
+        Z_END    : 80,   // Clôture nord et portique au panneau rouge (élément qui attire l'œil)
+        TRACK_OPENING_W: 6,   // Largeur du passage du train dans la clôture nord
+        TRACK_OPENING_H: 2.6, // Hauteur des massifs qui ferment ce passage de part et d'autre de la grille
+    },
+    // Le chalet-gare (chalet.ts) : murs [X0..X1] × [Z0..Z1], faîtage le long de Z
+    CHALET: {
+        X0: 12.4, X1: 24, Z0: 47, Z1: 65,
+        WALL_H : 4.8,  // Hauteur des murs au-dessus du quai…
+        STONE_H: 2.9,  // …dont le rez-de-chaussée en pierre
+        RISE   : 3.8,  // Du haut des murs au faîte
+        OVER   : 1.55, // Débord du toit
+        DOOR_Z : 56,   // Entrée de la salle d'attente, face à la voiture 6
+        AWNING : { X: 7.1, Z0: 45.4, Z1: 66.6, LOW: 3.15, HIGH: 3.8 }, // Auvent : rive côté voie, longueur, hauteurs
+        GANTRY : { HALF: 5, Y: 7.9 },          // Portique : demi-largeur et hauteur du panneau
+        LAMP   : { X: 10.4, Y: 7.6, Z: 40 },   // Lampadaire de la cour
     },
     // Dépôt technique : bâtiment d'atelier traversé par la voie
     DEPOT: {
@@ -77,8 +91,8 @@ export const STATION = {
         SAMPLES   : 110,  // Nombre de sections calculées le long de la courbe
         ARC_STEPS : 18,   // Nombre de segments de la voûte en demi-cercle
         BEACON_STEP: 12,  // Espacement du balisage lumineux (mètres)
-        MASSIF_TOP: 7,    // Altitude du dessus du massif de terre
-        MASSIF    : { X_MAX: 130, Z_MIN: 10, Z_MAX: 150 },
+        MASSIF_TOP: 11,   // Hauteur du mur de tête du tunnel
+        MASSIF    : { Z_MIN: 101, Z_MAX: 137 }, // Largeur de ce mur ; au-delà, la montagne
     },
     // Salle des consignes souterraine (fin du voyage, consigne n°42)
     ARRIVAL: {
@@ -96,8 +110,8 @@ export const STATION = {
 export const TRACK_PATH = [
     new Vector3(0, 0, -34),   // Butoir du quai de départ
     new Vector3(0, 0, 0),
-    new Vector3(0, 0, 40),    // Entrée dans la halle voyageurs
-    new Vector3(0, 0, 76),    // Sortie de la halle (sous la verrière)
+    new Vector3(0, 0, 40),    // Entrée dans la cour du chalet
+    new Vector3(0, 0, 76),    // Sortie de la gare (sous le portique)
     new Vector3(1.5, 0, 90),  // Début de la courbe vers le dépôt
     new Vector3(8, 0, 102),
     new Vector3(20, 0, 112),
@@ -119,13 +133,14 @@ export const WAGON      = {
     // Voiture 6 de la rame 8847 : dimensions en mètres, dans le repère local du wagon
     // (origine au niveau du rail, au centre de la voiture ; +Z = avant, +X = droite)
     LENGTH        : 12,    // Longueur de la voiture
+    CAB           : 2.7,   // Longueur de la cabine de conduite, en avant de la voiture 6 (cab.ts)
     HALF_WIDTH    : 1.8,   // Demi-largeur (le bord du quai est à 2.2 m de l'axe de la voie)
     FLOOR_Y       : 1.1,   // Plancher à la hauteur du quai : on entre de plain-pied
     ROOF_Y        : 3.7,   // Sous-face du toit
     DOOR_Z        : 3.6,   // Centre des portes (une de chaque côté)
     DOOR_HALF     : 0.7,   // Demi-largeur des portes
     BOGIE_OFFSET  : 4.2,   // Distance entre le centre de la voiture et chaque bogie
-    START_DISTANCE: 96,    // La rame attend au fond de la halle (z ≈ 62) : on explore avant de l'atteindre
+    START_DISTANCE: 96,    // La rame attend devant le chalet (z ≈ 62) : on explore avant de l'atteindre
     SPEED         : 6,     // Vitesse de croisière (m/s)
     ACCELERATION  : 1.4,   // Accélération au départ (m/s²)
     BRAKING       : 1.1,   // Décélération à l'arrivée (m/s²)
@@ -133,7 +148,7 @@ export const WAGON      = {
     INITIAL_POS   : new Vector3(0, 0, -34), // Conservé pour les exercices texture_sample / texture_plus
 };
 export const DOOR       = {
-    // Grille de sécurité en travers de la voie, devant la rame : elle ferme la sortie de la halle
+    // Grille de sécurité en travers de la voie, devant la rame : elle ferme la sortie de la gare
     DOOR_WIDTH     : 4,    // Passage libre (le wagon fait 3.6 m de large)
     DOOR_HEIGHT    : 4.4,  // Hauteur (le toit du wagon est à 3.9 m)
     DOOR_DEPTH     : 0.12,
@@ -155,8 +170,8 @@ export const RAILS      = {
     SLEEPER_SPACING: .65, // Espace entre les traverses
 };
 export const LOCKER     = {
-    // Consigne n°42, au fond du quai d'arrivée (son pied est au niveau du quai)
-    POSITION     : new Vector3(101, -2.9, 35),
+    // Consigne n°42 : un casier comme les autres, rangée du haut (arrival_decor.ts). Milieu de sa base
+    POSITION     : new Vector3(105.8, -1.95, 36.18),
     OPEN_DURATION: 1.8, // Durée d'ouverture de la porte (s)
 };
 export const PLAYER     = {
@@ -165,7 +180,7 @@ export const PLAYER     = {
     HEIGHT      : 1.8, // Hauteur du personnage
     EYE_HEIGHT  : 1.65, // Hauteur des yeux = hauteur de la caméra FPS au-dessus des pieds
     SEATED_EYE  : 1.48, // Hauteur des yeux, assis, au-dessus du plancher
-    // Position initiale : au bout sud du quai, à 2 m du bord, face à la halle et à la verrière (+Z).
+    // Position initiale : au bout sud du quai, à 2 m du bord, face au chalet et au panneau rouge (+Z).
     // Ce cadrage montre à la fois la voie (à gauche), le quai et les mâts (à droite) et le point
     // de fuite au fond ; le premier néon est à 9 m devant, donc entièrement dans l'image.
     INITIAL_POS  : new Vector3(4.2, 1.1, -37),
@@ -225,13 +240,13 @@ export const ATMOSPHERE = {
     // Ciel
     SKY_SIZE     : 1000, // Diamètre du ciel (en unités)
     SKY_COLORS   : [     // Dégradé du ciel nocturne : du zénith vers l'horizon
-        "#03060f", // Zénith : presque noir
-        "#08101f",
-        "#0e1729", // Bleu nuit profond
-        "#152036",
-        "#1d2a42", // Horizon : halo de la ville, assez clair pour détacher les silhouettes (voûte, mâts)
+        "#080b1e", // Zénith : bleu nuit
+        "#121735",
+        "#23284f", // Bleu-violet
+        "#3d3d6b",
+        "#5d5380", // Horizon : dernière lueur violette derrière les crêtes
     ],
-    STAR_COUNT   : 450,  // Étoiles rares et pâles (pollution lumineuse urbaine)
+    STAR_COUNT   : 1500, // Ciel de montagne : beaucoup d'étoiles, aucune ville
     // Lune (les clés gardent le préfixe SUN_ pour rester compatibles avec game/day_night_cycle.ts)
     SUN_DISTANCE : 400,  // Distance du disque lunaire par rapport à l'origine
     // Direction des RAYONS : ils viennent du nord-ouest, en hauteur (≈ 17° au-dessus de l'horizon).
@@ -243,15 +258,15 @@ export const ATMOSPHERE = {
     SUN_DISK_GLOW: 1.15, // Luminosité du disque : juste au-dessus du seuil de bloom → halo discret
     // Lumière ambiante hémisphérique : bleu froid du ciel / reflet sombre du sol.
     // Assez présente pour lire toute la géométrie, sans casser l'ambiance nocturne.
-    AMBIENT_SKY      : Color3.FromHexString("#8d9cc0"),
-    AMBIENT_GROUND   : Color3.FromHexString("#454e66"),
-    AMBIENT_INTENSITY: 0.9,
+    AMBIENT_SKY      : Color3.FromHexString("#a6a8c4"),
+    AMBIENT_GROUND   : Color3.FromHexString("#575a68"),
+    AMBIENT_INTENSITY: 1.2,
     // Brouillard exponentiel (FOGMODE_EXP2) : visibilité = e^(−(densité × distance)²).
-    // Avec 0.011 : 86 % de visibilité à 35 m, 50 % à 75 m → la halle reste lisible, le lointain s'estompe.
-    FOG_COLOR    : Color3.FromHexString("#111a2b"),
-    FOG_DENSITY  : 0.0085,
+    // Avec 0.011 : 86 % de visibilité à 35 m, 50 % à 75 m → la gare reste lisible, le lointain s'estompe.
+    FOG_COLOR    : Color3.FromHexString("#1f2340"),
+    FOG_DENSITY  : 0.0072,
     // Post-traitement (rendu « caméra de nuit », adouci)
-    EXPOSURE       : 1.35,
+    EXPOSURE       : 1.55,
     CONTRAST       : 1.1,  // Un contraste trop fort écrase les ombres en noir pur
     BLOOM_THRESHOLD: 0.8,  // Seules les vraies sources lumineuses (néons, balise) débordent
     BLOOM_WEIGHT   : 0.28,
@@ -281,20 +296,20 @@ export const LIGHTS = {
         FAULTY_INDEX : 2,    // Ce néon-là grésille aléatoirement
         TIRED_INDEX  : 1,    // Celui-ci est à bout de souffle : faible, il vacille par moments
         TIRED_LEVEL  : 0.45, // Part de puissance qui lui reste
-        HALL_INDEX   : 3,    // Ce néon-là, à l'entrée de la halle, éclaire aussi la zone « hall »
+        HALL_INDEX   : 3,    // Ce néon-là, à l'entrée de la cour, éclaire aussi la zone « hall »
         TUBE_LENGTH  : 1.6,
         EMISSIVE_BOOST: 1.25, // Un peu au-dessus du seuil de bloom : halo fin, sans « baver »
     },
-    // Éclairage général de la halle (très haut, faible, froid)
+    // Lampadaire de la cour du chalet (faible, froid)
     HALL: {
-        POSITION : new Vector3(9, 14, 55),
+        POSITION : new Vector3(10.4, 7.6, 40), // STATION.CHALET.LAMP
         COLOR    : Color3.FromHexString("#b9c8de"),
         INTENSITY: 1.45,
         RANGE    : 55,
     },
     // (2) Phares avant du train : SpotLight avec ombres portées
     HEADLIGHTS: {
-        OFFSET    : new Vector3(0, 1.45, 6.05), // Au nez de la voiture (repère local, avant = +Z)
+        OFFSET    : new Vector3(0, 1.52, 8.76), // Au bout du nez de la cabine (repère local, avant = +Z)
         DIRECTION : new Vector3(0, -0.12, 1),
         COLOR     : Color3.FromHexString("#e2e8f0"),
         ANGLE     : Math.PI / 3.2, // Ouverture du cône
@@ -303,9 +318,9 @@ export const LIGHTS = {
         RANGE     : 45,
         SHADOW_MAP: 1024,          // Résolution de la carte d'ombres
     },
-    // (3) Balise rouge d'urgence, pulsée, au-dessus du passage nord de la halle
+    // (3) Balise rouge d'urgence, pulsée, sur le portique
     BEACON: {
-        POSITION : new Vector3(0, 7.2, 79.4),
+        POSITION : new Vector3(0, 8.9, 79.9),
         COLOR    : Color3.FromHexString("#DC2626"),
         INTENSITY: 2.2,
         RANGE    : 14,
@@ -335,59 +350,6 @@ export const LIGHTS = {
         INTENSITY: 1.3,
         RANGE    : 18,
     },
-};
-export const DAY_NIGHT  = {
-    CYCLE_DURATION       : 30,    // Durée d'un cycle complet jour/nuit (secondes)
-    START_PHASE          : 0.55,  // Début du cycle : 0 = coucher du soleil, 0.25 = minuit, 0.5 = lever, 0.75 = midi (0.55 = matin)
-    NIGHT_SKY_LEVEL      : 0.08,  // Luminosité du ciel la nuit (1 = plein jour)
-    NIGHT_SUN_INTENSITY  : 0,     // Intensité du soleil la nuit
-    NIGHT_AMBIENT        : 0.15,  // Intensité de la lumière ambiante la nuit
-    NIGHT_FOG_COLOR      : Color3.FromHexString("#0a1022"), // Couleur du brouillard la nuit
-    MOON_COLOR           : Color3.FromHexString("#8fa8ff"), // Lumière de la lune : bleutée
-    MOON_INTENSITY       : 0.8,   // Intensité de la lune en pleine nuit
-    MOON_DISK_SIZE       : 30,    // Taille du disque de la lune dans le ciel
-    MOON_DISK_GLOW       : new Color3(0.8, 0.85, 1).scale(2), // > 1 : le bloom le fera rayonner
-};
-export const TORCH      = {
-    HANDLE_RADIUS   : .03,
-    HANDLE_LENGTH   : .6,
-    BURNER_RADIUS   : .06,
-    BURNER_LENGTH   : .14,
-    LIGHT_COLOR     : new Color3(1, .55, .2),
-    LIGHT_INTENSITY : 1.5,
-    LIGHT_RANGE     : 12,
-    FLICKER_SPEED   : 18,
-    FLICKER_AMOUNT  : .25,
-    HAND_POS        : new Vector3(.55, 1.1, .3),
-    HAND_TILT       : Math.PI / 4,
-    FLAME: {
-        TEXTURE_SIZE: 64,
-        CAPACITY    : 150,
-        EMIT_RATE   : 60,
-        COLOR1      : new Color4(1, .8, .2, 1),
-        COLOR2      : new Color4(1, .35, .05, 1),
-        COLOR_DEAD  : new Color4(.3, .05, 0, 0),
-        SIZE_MIN    : .08,
-        SIZE_MAX    : .18,
-        LIFE_MIN    : .3,
-        LIFE_MAX    : .7,
-        DIRECTION1  : new Vector3(-.1, 1, -.1),
-        DIRECTION2  : new Vector3(.1, 1.5, .1),
-        POWER_MIN   : .3,
-        POWER_MAX   : .8,
-    },
-};
-export const TEXTURE_SAMPLE = {
-    TEXTURE_URL : "./uv-default.png",   // Chemin relatif : fonctionne aussi depuis build/
-    SIZE        : 1.2,                  // Taille du cube
-    OFFSET      : new Vector3(-2.5, 1, 0), // Position par rapport à la position initiale du wagon (gauche = -X)
-    ROTATION_Y  : Math.PI / 6,          // Légère rotation pour voir plusieurs faces
-};
-export const TEXTURE_PLUS = {
-    TEXTURES_PATH   : "./textures/iron",        // Dossier des images (chemin relatif pour build/) : diffuse, specular, roughness, metallic, normal
-    SIZE_RATIO      : 1.5,                      // Taille du cube, en multiple de la hauteur du personnage
-    OFFSET          : new Vector3(2.5, 0, 6),   // Par rapport à la position initiale du wagon (droite = +X, avant = +Z)
-    ROTATION_Y      : -Math.PI / 6              // Légère rotation pour voir plusieurs faces
 };
 export const CONTROLS   = {
     // Clavier
@@ -434,14 +396,3 @@ export const JUMPSCARE  = {
     SHAKE_AMPLITUDE: 0.05, // Micro-tremblement de caméra (m)
 };
 
-/* L'OMBRE QUI SUIT LE VOYAGEUR (stalker.ts) */
-export const STALKER    = {
-    DISTANCES   : [26, 18, 12, 8], // Distance à laquelle elle se tient, à chaque retour (m)
-    STARE       : 1.5,   // Temps de regard avant qu'elle s'efface (s)
-    LIFETIME    : 14,    // Durée maximale d'une apparition (s)
-    PAUSE       : 9,     // Répit entre deux apparitions (s)
-    CREEP       : 0.9,   // Vitesse à laquelle elle approche hors du champ (m/s)
-    START_Z     : -14,   // Première apparition une fois le voyageur engagé sur le quai
-    MIN_DISTANCE: 5,     // Elle ne vient jamais plus près (m)
-    SHIELD      : 6,     // L'écran de pause reste interdit autour de ses apparitions (s)
-};

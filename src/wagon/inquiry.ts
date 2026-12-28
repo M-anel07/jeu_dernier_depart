@@ -16,7 +16,7 @@
 */
 
 export type Clue = "billet" | "recu" | "journal" | "note" | "valise" | "lettre" | "rapport" | "postit" | "photos" | "cle";
-const PROOFS:readonly Clue[]       = ["journal", "note", "valise", "lettre"]; // Preuves du quai, de la halle et de la salle d'attente
+const PROOFS:readonly Clue[]       = ["journal", "note", "valise", "lettre"]; // Preuves du quai, de la cour et de la salle d'attente
 const DEPOT_PROOFS:readonly Clue[] = ["rapport", "postit", "photos"]; // Pièces de l'atelier
 const PROOFS_NEEDED       = 2;
 const DEPOT_PROOFS_NEEDED = 2;
@@ -37,23 +37,12 @@ function count(list:readonly Clue[]):number {
 export function leverReady():boolean {
     return found.has("billet") && found.has("recu") && count(PROOFS) >= PROOFS_NEEDED;
 }
-// Ce qui manque encore, en clair, pour que le joueur sache où chercher
-export function missingClues():string {
-    const missing:string[] = [];
-    if( !found.has("billet") ) missing.push("le billet de la place 42");
-    if( !found.has("recu") ) missing.push("le reçu de la consigne 42 (objets trouvés)");
-    const have = count(PROOFS);
-    if( have < PROOFS_NEEDED ) missing.push(`${PROOFS_NEEDED} indices au choix (${have}/${PROOFS_NEEDED}) : journal, note, valise ou lettre`);
-    return missing.join(", ");
-}
+export const proofCount      = () => Math.min(PROOFS_NEEDED, count(PROOFS));             // Pour le plan (map.ts)
+export const depotProofCount = () => Math.min(DEPOT_PROOFS_NEEDED, count(DEPOT_PROOFS));
 
 /* 2. AIGUILLAGE DU DÉPÔT */
 export function switchReady():boolean {
     return count(DEPOT_PROOFS) >= DEPOT_PROOFS_NEEDED;
-}
-export function missingDepotClues():string {
-    // « 2 au choix sur 3 » dit en toutes lettres : jamais un nombre qui contredit la liste
-    return `${DEPOT_PROOFS_NEEDED} indices au choix (${count(DEPOT_PROOFS)}/${DEPOT_PROOFS_NEEDED}) : rapport, post-it ou photos`;
 }
 
 /* 3. CONSIGNE N°42 */

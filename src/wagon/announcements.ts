@@ -24,7 +24,7 @@ import { waitingForSeat } from "./game/wagon_onRails.ts";
     du navigateur (speechSynthesis) n'est volontairement PAS utilisée : seules les vraies voix .mp3
     sont jouées.
 
-    Une annonce, en pleine halle, se détraque UNIQUEMENT SUR LA VOIX (gare_glitch.mp3) : la phrase
+    Une annonce, à l'entrée de la cour, se détraque UNIQUEMENT SUR LA VOIX (gare_glitch.mp3) : la phrase
     bégaie, se répète et se coupe (« va parrrrrrtiezjeipzjfizp »). Sans fichier, seul un bégaiement
     synthétisé (Web Audio) et le sous-titre la remplacent. L'image n'est jamais touchée : aucun effet sur le
     canvas ni sur la page, le bandeau garde son style. Elle ne bloque rien et n'ouvre aucun écran
@@ -46,7 +46,7 @@ function announce(text:string, voiceId?:VoiceId, kind:VoiceKind = "gare"):void {
 const CLEAR   = "Le train numéro 8847 va par";
 const BROKEN  = "Le train numéro ... va parrrrrrtiezjeipzjfizp";
 let GLITCH_START = 2.4, GLITCH_END = 5.2;  // Instants (s) de la coupure de la voix et de la fin (recalés sur la durée du fichier)
-const GLITCH_Z = 36;                        // Elle se déclenche à l'entrée de la halle
+const GLITCH_Z = 36;                        // Elle se déclenche à l'entrée de la cour
 let glitchTime = -1, glitchDone = false, glitchCut = false, glitchFile = false;
 
 function startGlitch():void {
@@ -108,12 +108,12 @@ hooksRenderLoop.set("announcements", (dt:number) => {
 
     if( !welcomed && played > WELCOME_AFTER && onFootBeforeDeparture ) {
         welcomed = true;
-        announce("Mesdames, messieurs, le train 8847 partira voie 6. Éloignez-vous de la bordure du quai.", "gare_accueil");
+        announce(textOf("annAccueil"), "annonce_accueil");
     }
     const here = playerRoot.getAbsolutePosition();
     // La voix qui se détraque attend la fin d'une éventuelle pensée parlée (jamais deux voix ensemble)
-    if( !glitchDone && onFootBeforeDeparture && here.z > GLITCH_Z && !voiceBusy() && !voice.thinking ) startGlitch();
-    // Près du portail de la voie : annonce de voie fermée (après le détraquement de la halle)
+    if( !glitchDone && onFootBeforeDeparture && here.x > 0 && here.z > GLITCH_Z && !voiceBusy() && !voice.thinking ) startGlitch();
+    // Près du portail de la voie : annonce de voie fermée (après le détraquement de l'entrée)
     if( !closedSaid && glitchDone && glitchTime < 0 && onFootBeforeDeparture && here.z > 40 && here.x < 6 ) {
         closedSaid = true;
         announce("Voie fermée. Il est interdit de franchir les barrières.", "gare_voie_fermee");
@@ -124,9 +124,9 @@ hooksRenderLoop.set("announcements", (dt:number) => {
     }
     if( train.state !== previous ) {
         previous = train.state;
-        if( train.state === "departing" ) announce(textOf("annDepart"), "annonce_depart", "train");
+        if( train.state === "departing" ) announce(textOf("annDepart"), "annonce_embarquement", "train");
         if( train.state === "halted" )    announce(textOf("annDepot"), "annonce_depot", "gare");
-        if( train.state === "arrived" )   announce(textOf("annTerminus"), "annonce_terminus", "train");
+        if( train.state === "arrived" )   announce(textOf("annTerminus"), "annonce_arrivee", "train");
     }
     if( train.state === "moving" ) seatAsked = false; // Redemandé au prochain départ (halte au dépôt)
     if( !seatAsked && waitingForSeat() ) {

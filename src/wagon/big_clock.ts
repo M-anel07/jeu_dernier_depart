@@ -3,19 +3,21 @@ import { Color3, Mesh, MeshBuilder, StandardMaterial, TransformNode } from "@bab
 import { scene } from "./base.ts";
 import { STATION } from "./config.ts";
 import { hooksRenderLoop } from "./controls/refresh.ts";
+import { handAngles } from "./real_time.ts";
 import { createSign } from "./signage.ts";
 
 /*
-    LA GRANDE HORLOGE du pignon nord, sous le panneau rouge « 8847 - VOIE FERMÉE » : on la voit
-    depuis tout le quai. Elle bute sur 23:46 : la grande aiguille essaie d'avancer jusqu'à 23:47,
-    retombe, recommence. Cadran dessiné dans une texture, aiguilles en volumes émissifs.
+    L'HORLOGE DU CHALET, sous la pointe du pignon, au-dessus du balcon : on la voit en arrivant par le quai.
+    Elle donne l'heure réelle du joueur, puis s'arrête sur 23:47 quand la cloche a sonné (real_time.ts).
+    Cadran dessiné dans une texture, aiguilles en volumes émissifs.
 */
 
-const SIZE = 4.6;                           // Diamètre du cadran (m)
-const X = 9, Y = 8.4, Z = STATION.HALL.Z_END - 0.4;
+const { X0, X1, Z0, WALL_H } = STATION.CHALET;
+const SIZE = 1.7;                           // Diamètre du cadran (m)
+const X = (X0 + X1) / 2, Y = STATION.PLATFORM.HEIGHT + WALL_H + 1.05, Z = Z0 - 0.3;
 
 const face = createSign("clock.face", {
-    width:SIZE, height:SIZE, emissive:true, glow:1.15, background:"transparent", resolution:200, lines:[],
+    width:SIZE, height:SIZE, emissive:true, glow:1.15, background:"transparent", resolution:420, lines:[],
     decorate:(ctx, w, h) => {
         const cx = w / 2, cy = h / 2, r = w * 0.48;
         // Cerclage en fonte, cadran crème
@@ -60,16 +62,11 @@ function hand(name:string, length:number, width:number, depth:number):TransformN
     bar.isPickable = false;
     return pivot;
 }
-const hours   = hand("clock.hours",   SIZE * 0.3, 0.16, 0.06);
-const minutes = hand("clock.minutes", SIZE * 0.44, 0.09, 0.1);
+const hours   = hand("clock.hours",   SIZE * 0.3, 0.065, 0.04);
+const minutes = hand("clock.minutes", SIZE * 0.44, 0.038, 0.07);
 // Angle d'une aiguille : sens des aiguilles d'une montre vu depuis −Z = rotation Z négative
-hours.rotation.z = -(11 + 46 / 60) / 12 * Math.PI * 2;
-
-let time = 0;
-hooksRenderLoop.set("clock", (dt:number) => {
-    time += dt;
-    // Toutes les 2,4 s : elle monte vers la 47e minute, bute, retombe sur la 46e
-    const phase = (time % 2.4) / 2.4;
-    const push  = phase < 0.55 ? phase / 0.55 : Math.max(0, 1 - (phase - 0.55) / 0.1);
-    minutes.rotation.z = -(46 + push * 0.85) / 60 * Math.PI * 2;
+hooksRenderLoop.set("clock", () => {
+    const angles = handAngles();
+    hours.rotation.z   = -angles.hours;
+    minutes.rotation.z = -angles.minutes;
 });

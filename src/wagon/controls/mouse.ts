@@ -26,6 +26,20 @@ let shieldUntil = 0;    // Instant (ms) jusqu'auquel la pause est interdite
 export function shieldPause(seconds:number):void {
     shieldUntil = Math.max(shieldUntil, performance.now() + seconds * 1000);
 }
+/* DÉPART : entre le clic sur « Départ » et les yeux ouverts du voyageur, la caméra vole jusqu'à lui
+   (title.ts). La souris est déjà capturée (le navigateur l'exige pendant le clic) mais rien ne joue encore. */
+let departing = false;
+export function holdStart():void {
+    departing = true;
+}
+export function isDeparting():boolean {
+    return departing;
+}
+// Le voyageur ouvre les yeux : on rejoue l'événement de capture, que tous les modules écoutent déjà
+export function releaseStart():void {
+    departing = false;
+    document.dispatchEvent(new Event("pointerlockchange"));
+}
 // La partie est-elle en cours (à utiliser à la place de isPointerLocked pour le jeu) ?
 export function isPlaying():boolean {
     return !paused && !ended;
@@ -40,7 +54,7 @@ export function endGame():void {
 }
 // Ce gestionnaire est le premier enregistré : le HUD et l'audio lisent l'état à jour
 document.addEventListener("pointerlockchange", () => {
-    if( isPointerLocked() ) paused = false;
+    if( isPointerLocked() ) paused = departing;
     else if( performance.now() > shieldUntil ) paused = true;
 });
 

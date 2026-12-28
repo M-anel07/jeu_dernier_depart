@@ -19,7 +19,9 @@
 //import "./courses/shadow.ts";
 
 // SOCLE : moteur, scène, contrôles, état de l'ambiance de nuit
-import "./wagon/base.ts";
+import { scene } from "./wagon/base.ts";
+import { glueGraffiti } from "./wagon/signage.ts";
+import { applyRelief } from "./wagon/relief.ts";
 import "./wagon/controls/refresh.ts";
 import "./wagon/controls/mouse.ts";
 import "./wagon/controls/keyboard.ts";
@@ -36,12 +38,17 @@ import "./wagon/tunnels.ts";    // Portails des tunnels de service au bout des e
 import "./wagon/annex.ts";      // Salles et tunnels à pied (derrière le quai, archives du terminus)
 import "./wagon/arrival_decor.ts"; // Le terminus meublé
 import "./wagon/trains.ts";     // Voiture 5, viaduc et rames de passage
-import "./wagon/big_clock.ts";  // Grande horloge sous le panneau rouge
-import "./wagon/tension.ts";    // Tension progressive : bruits secs et apparitions furtives
-import "./wagon/environment.ts"; // 8 modèles de décorations, verrière brisée, panneau lointain
+import "./wagon/big_clock.ts";  // Horloge du chalet
+import "./wagon/tension.ts";    // Tension progressive : bruits secs au loin
+import "./wagon/environment.ts"; // 8 modèles de décorations, panneau rouge du portique
 import "./wagon/clues.ts";       // Textes du hall et du dépôt
 import "./wagon/signals.ts";     // Caténaires et panneaux de la ligne électrique
-import "./wagon/city.ts";        // Ville, réverbères et arbres autour de la gare
+import "./wagon/terrain.ts";     // Montagne, vallée, forêt et crêtes au loin
+import "./wagon/station_front.ts"; // Façades de la petite gare, lierre, herbes et voie envahie
+import "./wagon/chalet.ts";      // Le chalet-gare, son auvent, la cour et le portique
+import "./wagon/posters.ts";     // Affiches déchirées et avis de recherche
+import "./wagon/village.ts";     // Village abandonné, à visiter dans l'ordre qu'on veut
+import "./wagon/halt.ts";        // Halte du terminus et viaduc rompu
 import "./wagon/lamps.ts";       // Éclairage d'appoint du quai (sans lumière en plus)
 import "./wagon/trail.ts";       // Indices découverts à pied avant d'atteindre la rame
 import "./wagon/decay.ts";       // Crasse, moisissures et fissures de la gare abandonnée
@@ -54,28 +61,35 @@ import "./wagon/gare.ts";        // Marquise, guichets, repères de quai : une v
 import "./wagon/lights.ts";
 import "./wagon/particles.ts";
 import "./wagon/atmosphere.ts";
+import "./wagon/title.ts";        // Page de lancement : la gare filmée en direct
 import "./wagon/lever.ts";
-//import "./wagon/torch.ts";       // Torche enflammée : hors thème (gare moderne)
 // Fonctionnement du jeu
 import "./wagon/game/wagon_onRails.ts";
 import "./wagon/train_doors.ts"; // Portes libérées par la cloche
 import "./wagon/game/lever_controls.ts"; // Levier plombé (voir inquiry.ts)
 import "./wagon/game/wagon_player_collision.ts"; // Importe locker.ts (consigne du terminus)
-//import "./wagon/game/door_player_collision.ts"; // Retiré : rechargeait la page (aucun échec dans ce jeu)
-//import "./wagon/game/day_night_cycle.ts";       // Cycle en boucle du cours : le jeu se déroule de nuit
-// Ambiance de nuit : tags, ombres, vent
+// Ambiance de nuit : tags, bruits, vent
 import "./wagon/night_decor.ts";
+import { shutMoonOut } from "./wagon/service.ts"; // Dépôt et tunnel : charpente, outillage, voûte, éclairage
 import "./wagon/wind.ts";
 // Objets à examiner, récit et frayeurs
 import "./wagon/flashback.ts";    // Souvenirs en 3D sur les preuves clés (memory_sets.ts)
 import "./wagon/narrative.ts";    // Pensées du voyageur au fil de la découverte
 import "./wagon/interactions.ts"; // Billet, valise, cloche, consigne (importe hands.ts)
 import "./wagon/jumpscare.ts";
-import "./wagon/stalker.ts";       // L'ombre qui suit le voyageur
+import "./wagon/blackout.ts";      // Coupure de courant dans le train : quelqu'un dans l'allée
 import "./wagon/announcements.ts"; // Annonces de gare, dont une détraquée
-import "./wagon/wake.ts";          // Réveil : paupières qui s'ouvrent, rappel du billet dans le sac (I)
-// Textures (exercices du cours)
-//import "./wagon/texture_sample.ts";
-//import "./wagon/texture_plus.ts";
+import "./wagon/wake.ts";          // Le voyageur ouvre les yeux
+import "./wagon/map.ts";           // Plan de la gare (M) : où l'on est, ce qu'il reste à faire
+import "./wagon/tutorial.ts";      // Premiers pas : les touches s'apprennent en jouant
 
 import "./wagon/particule_porte.ts";
+
+// Les graffitis se plaquent sur les murs, une fois ceux-ci construits (signage.ts)
+glueGraffiti();
+// Relief et grain de toutes les matières (relief.ts)
+applyRelief();
+// Dépôt et tunnel : la lune n'y entre que par les ouvertures (service.ts)
+shutMoonOut();
+// Tout est créé : les matériaux se mettent à jour une seule fois, avec toutes leurs lumières (voir base.ts)
+scene.blockMaterialDirtyMechanism = false;

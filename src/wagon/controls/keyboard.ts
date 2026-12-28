@@ -16,7 +16,8 @@ export type Keys = Record<string, boolean>;
 // Hooks appelés à CHAQUE IMAGE avec l'état du clavier (déplacements continus)
 export const hooksKeyboard:Map<string, (keys:Keys, dt:number) => void> = new Map();
 // Hooks appelés UNE SEULE FOIS au moment où une touche est enfoncée (actions : monter, interagir…)
-export const hooksKeyPress:Map<string, (code:string) => void> = new Map();
+// code : position physique ; key : caractère tapé (utile pour M, qui change de place entre AZERTY et QWERTY)
+export const hooksKeyPress:Map<string, (code:string, key:string) => void> = new Map();
 
 // État courant des touches
 const keys:Keys = {};
@@ -26,7 +27,7 @@ scene.onKeyboardObservable.add((kbInfo) => {
     const code   = kbInfo.event.code;
     const isDown = kbInfo.type === KeyboardEventTypes.KEYDOWN;
     // Front montant : la touche n'était pas enfoncée et vient de l'être (on ignore la répétition automatique)
-    if( isDown && !keys[code] ) hooksKeyPress.forEach(hook => hook(code));
+    if( isDown && !keys[code] ) hooksKeyPress.forEach(hook => hook(code, kbInfo.event.key));
     keys[code] = isDown;
 });
 

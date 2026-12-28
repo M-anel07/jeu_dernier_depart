@@ -8,11 +8,12 @@ import { MATERIALS } from "./materials.ts";
 import { loadModel, splitMesh, type Model } from "./models.ts";
 import { createSign } from "./signage.ts";
 import { playBell, playBrake } from "./audio.ts";
+import { handAngles, raceToDeparture } from "./real_time.ts";
 import { addToZones } from "./zones.ts";
 
 /*
     Les trois modèles .glb de la gare, tous animés :
-      - horloge.glb  : horloge suspendue qui se balance, aiguilles bloquées avant 23:47 ;
+      - horloge.glb  : horloge suspendue qui se balance, à l'heure réelle du joueur puis arrêtée sur 23:47 ;
       - barriere.glb : barrage sur les rails devant la rame, feux alternés et panneau secoué ;
       - cloche.glb   : cloche de départ près de la voiture 6 ; la sonner libère ses portes.
 */
@@ -95,14 +96,14 @@ function createHand(name:string):(angle:number) => void {
 }
 const minuteHands = ["Aguja_reloj_grande", "Aguja_reloj_grande001"].map(createHand);
 const hourHands   = ["Aguja_reloj_peque", "Aguja_reloj_peque001"].map(createHand);
-function showTime(minutes:number):void {
-    const angle = minutes / 60 * Math.PI * 2;
-    minuteHands.forEach(set => set(angle));
-    hourHands.forEach(set => set((11 + minutes / 60) / 12 * Math.PI * 2));
-}
-let clockHold = 0; // > 0 : l'horloge affiche 23:47 (cloche, fin de partie)
-export function showDeparture(seconds:number):void {
-    clockHold = Math.max(clockHold, seconds);
+// Heure réelle du joueur, puis 23:47 une fois la cloche sonnée (real_time.ts)
+let shownAngle = -1;
+function showTime():void {
+    const { hours, minutes } = handAngles();
+    if( Math.abs(minutes - shownAngle) < 0.002 ) return; // L'aiguille n'a pas bougé
+    shownAngle = minutes;
+    minuteHands.forEach(set => set(minutes));
+    hourHands.forEach(set => set(hours));
 }
 
 /* ========================================================================== */
@@ -141,7 +142,7 @@ plate.isPickable = false;
 /* ========================================================================== */
 /* CLOCHE DE DÉPART : sur une potence, à côté de la rame                        */
 /* ========================================================================== */
-const BELL = new Vector3(5.4, H + 2.09, 55); // Dans la halle, quelques pas avant la voiture 6
+const BELL = new Vector3(5.4, H + 2.09, 55); // Devant l'auvent du chalet, à quelques pas de la voiture 6
 for (const [name, size, position] of [
     ["post", [0.12, 2.95, 0.12], new Vector3(BELL.x + 0.85, H + 1.475, BELL.z)],
     ["arm",  [1.0, 0.1, 0.1],    new Vector3(BELL.x + 0.4, H + 2.9, BELL.z)],
@@ -187,14 +188,14 @@ let since  = 0;   // Temps écoulé depuis le coup
 let ringing = 0;  // Durée restante du voyant
 
 /* Le joueur fait sonner la cloche : oscillation amortie, son, et la gare « répond » :
-   le voyant annonce le 8847, les horloges sautent à 23:47, un freinage résonne au loin. */
+   le voyant annonce le 8847, les horloges s'emballent jusqu'à 23:47, un freinage résonne au loin. */
 export function ringBell():void {
     strike  = 0.75;
     since   = 0;
     ringing = 5;
     playBell();
     window.setTimeout(playBrake, 2600);
-    showDeparture(5);
+    raceToDeparture();
 }
 
 /* ========================================================================== */
@@ -206,11 +207,9 @@ hooksRenderLoop.set("props.animate", (dt:number) => {
     dt = Math.min(dt, 0.1);
     time += dt;
 
-    // Horloge : balancement léger ; la grande aiguille tente d'atteindre 47 puis retombe
+    // Horloge : balancement léger ; ses aiguilles donnent l'heure du joueur
     clockPivot.rotation.x = Math.sin(time * 1.7) * 0.07 + Math.sin(time * 4.1) * 0.015;
-    clockHold -= dt;
-    const phase = time % 5;
-    showTime(clockHold > 0 ? 47 : 46 + (phase > 4 ? Math.sin((phase - 4) * Math.PI) * 0.85 : 0));
+    showTime();
 
     // Barrière : feux alternés, panneau secoué par à-coups
     const first = time % 1.1 < 0.55;
@@ -227,4 +226,4 @@ hooksRenderLoop.set("props.animate", (dt:number) => {
     // Le battant, en retard sur la cloche, vient la frapper
     clapper.rotation.x  = strike * Math.exp(-since / 2.4) * Math.sin(since * 5.2 - 1.3) * 0.6 - swing * 0.2;
 });
-showTime(46);
+showTime();

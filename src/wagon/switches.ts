@@ -65,6 +65,14 @@ plate.position.copyFrom(switchPosition).addInPlaceFromFloats(0, 1.45, 0.05);
 plate.rotation.y = Math.PI;
 plate.isPickable = false;
 
+// Poteau et dos métallique : la plaque ne flotte pas
+for (const [w, h, d, y, z] of [[0.05, 1.6, 0.05, 0.8, -0.03], [0.94, 0.34, 0.03, 1.45, 0.025]]) {
+    const post = MeshBuilder.CreateBox("switch.post", { width:w, height:h, depth:d }, scene);
+    post.position.copyFrom(switchPosition).addInPlaceFromFloats(0, y, z);
+    post.material = MATERIALS.steelPlain;
+    addToZones(post, ["depot"]);
+}
+
 // Pour interactions.ts : zone de visée et meshes mis en surbrillance
 export const switchVisuals:Mesh[] = [base, stem, grip];
 

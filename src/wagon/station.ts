@@ -5,18 +5,20 @@ import { HALT, PALETTE, PLAYER, STATION } from "./config.ts";
 import { MATERIALS, TILE } from "./materials.ts";
 import { createSign, type SignOptions } from "./signage.ts";
 import { TRACK_LENGTH, findTrackT, lateralOf, trackPoint, trackTangent } from "./track.ts";
+import { TILE_OF, VM } from "./village_materials.ts";
 import { addToZones, type ZoneName } from "./zones.ts";
 
 /*
-    Construction de la gare fermée : quai de départ, halle voyageurs (voûte + verrière),
-    dépôt technique, massif + tunnel de service, salle des consignes souterraine.
+    Construction de la petite gare de montagne abandonnée : quai de départ en asphalte bordé de
+    pierre, cour du chalet-gare au bout du quai, dépôt technique, tunnel sous la montagne, puis la halte du terminus, en plein air sur sa corniche.
+    (Chalet, façades, village et relief : chalet.ts, station_front.ts, village.ts, terrain.ts, halt.ts.)
 
     Principe : la géométrie est faite de « pavés » (boîtes alignées sur les axes) décrits
-    par leurs deux coins opposés, plus deux surfaces courbes calculées (voûte de la halle
-    et coque du tunnel) construites avec MeshBuilder.CreateRibbon.
+    par leurs deux coins opposés, plus une surface courbe calculée (la coque du tunnel)
+    construite avec MeshBuilder.CreateRibbon.
 */
 
-const { GROUND, PLATFORM, HALL, DEPOT, TUNNEL, ARRIVAL } = STATION;
+const { GROUND, PLATFORM, HALL, CHALET, DEPOT, TUNNEL, ARRIVAL } = STATION;
 const UP = Vector3.Up();
 
 // Liste de tous les meshes statiques de la gare (servira pour les ombres et le raycasting)
@@ -134,17 +136,15 @@ function framedSign(name:string, options:SignOptions, position:Vector3, rotation
 /* ========================================================================== */
 /* 1. SOL EXTÉRIEUR (BALLAST)                                                  */
 /* ========================================================================== */
-// Le ballast est découpé par zone : la partie du quai reçoit les néons, la partie sous la
-// halle reçoit l'éclairage de la halle, le reste (abords) seulement la lune et l'ambiance.
-// Découpage en 5 pavés : [quai] au sud, [hall] au centre, [ouest | est | nord] autour du hall.
+// Le ballast est découpé par zone : la partie du quai reçoit les néons, la partie devant le
+// chalet reçoit le lampadaire de la cour, le reste (abords) seulement la lune et l'ambiance.
+// Trois pavés : [quai] au sud, [hall] au centre, [nord] pour le triage. Tout le reste est le terrain (terrain.ts).
 const HALL_X0 = HALL.X_MIN - 0.4, HALL_X1 = HALL.X_MAX + 0.4, HALL_Z1 = HALL.Z_END + 0.4;
 setZone("quai");
-tiledBox("ground.quai",  v3(GROUND.X_MIN, -0.5, GROUND.Z_MIN), v3(GROUND.X_MAX, 0, HALL.Z_START), MATERIALS.ballast, TILE.BALLAST);
+tiledBox("ground.quai",  v3(-7.2, -0.5, GROUND.Z_MIN), v3(PLATFORM.BACK_X + 0.4, 0, HALL.Z_START), MATERIALS.ballast, TILE.BALLAST);
 setZone("hall");
 tiledBox("ground.hall",  v3(HALL_X0, -0.5, HALL.Z_START), v3(HALL_X1, 0, HALL_Z1), MATERIALS.ballast, TILE.BALLAST);
 setZone("exterieur");
-tiledBox("ground.west",  v3(GROUND.X_MIN, -0.5, HALL.Z_START), v3(HALL_X0, 0, HALL_Z1), MATERIALS.ballast, TILE.BALLAST);
-tiledBox("ground.east",  v3(HALL_X1, -0.5, HALL.Z_START), v3(GROUND.X_MAX, 0, HALL_Z1), MATERIALS.ballast, TILE.BALLAST);
 tiledBox("ground.north", v3(GROUND.X_MIN, -0.5, HALL_Z1), v3(GROUND.X_MAX, 0, GROUND.Z_MAX), MATERIALS.ballast, TILE.BALLAST);
 
 /* ========================================================================== */
@@ -155,29 +155,47 @@ const H = PLATFORM.HEIGHT;   // Niveau du quai
 const E = PLATFORM.EDGE_X;   // Bord du quai
 const B = PLATFORM.BACK_X;   // Mur du fond
 
-// Dalle du quai (partie à ciel ouvert). Le sol de la halle, au même niveau, est construit en 3.
-tiledBox("quai.body", v3(E, 0, PLATFORM.Z_START), v3(B, H, HALL.Z_START), MATERIALS.concrete, TILE.CONCRETE);
+// Dalle du quai (partie à ciel ouvert). Le sol de la cour, au même niveau, est construit en 3.
+// Une ENCOCHE y est creusée face au passage à niveau : un escalier descend vers les voies et le village.
+export const NOTCH = { X1:5.2, Z0:-17.5, Z1:-14.5, STEPS:6 };
+const side = (material:StandardMaterial) => TILE_OF.get(material)!;
+tiledBox("quai.body.south", v3(E, 0, PLATFORM.Z_START), v3(B, H, NOTCH.Z0), VM.ashlar, side(VM.ashlar));
+tiledBox("quai.body.north", v3(E, 0, NOTCH.Z1), v3(B, H, HALL.Z_START), VM.ashlar, side(VM.ashlar));
+tiledBox("quai.body.back",  v3(NOTCH.X1, 0, NOTCH.Z0), v3(B, H, NOTCH.Z1), VM.ashlar, side(VM.ashlar));
+for (let i = 0; i < NOTCH.STEPS; i++) { // Marches : purement visuelles
+    const tread = (NOTCH.X1 - E) / NOTCH.STEPS;
+    tiledBox(`quai.step.${i}`, v3(E + i * tread, 0, NOTCH.Z0), v3(NOTCH.X1, H * (i + 1) / NOTCH.STEPS, NOTCH.Z1), VM.ashlar, side(VM.ashlar), false);
+}
+// Le joueur marche sur une RAMPE invisible : un pavé incliné de l'angle atan(hauteur / longueur)
+const slope = MeshBuilder.CreateBox("quai.step.slope", { width:Math.hypot(NOTCH.X1 - E, H) + 0.5, height:0.4, depth:NOTCH.Z1 - NOTCH.Z0 }, scene);
+const slopeAngle = Math.atan2(H, NOTCH.X1 - E);
+slope.rotation.z = slopeAngle;
+// Centre abaissé d'une demi-épaisseur, perpendiculairement à la pente : c'est le dessus qui suit les marches
+slope.position.set((E + NOTCH.X1) / 2 + 0.2 * Math.sin(slopeAngle), H / 2 - 0.2 * Math.cos(slopeAngle) + 0.03, (NOTCH.Z0 + NOTCH.Z1) / 2);
+slope.isVisible = slope.isPickable = false;
+slope.checkCollisions = true;
+slope.freezeWorldMatrix();
 
 // Revêtements de surface (1 cm d'épaisseur, sans collision : le joueur marche sur la dalle) :
 // bordure blanche, bande podotactile d'éveil de vigilance, puis dalles.
-// Bordure et bande sont coupées à l'entrée de la halle (une partie par zone d'éclairage).
+// Bordure et bande sont coupées à l'entrée de la cour (une partie par zone d'éclairage).
 function platformStrips(prefix:string, z0:number, z1:number):void {
     tiledBox(`${prefix}.edge`,    v3(E, H, z0),        v3(E + 0.45, H + 0.012, z1), MATERIALS.edgeWhite, 1, false);
-    tiledBox(`${prefix}.tactile`, v3(E + 0.45, H, z0), v3(E + 0.85, H + 0.012, z1), MATERIALS.tactile, TILE.TACTILE, false);
+    tiledBox(`${prefix}.tactile`, v3(E + 0.45, H, z0), v3(E + 0.95, H + 0.012, z1), VM.chevron, side(VM.chevron), false);
 }
-platformStrips("quai", PLATFORM.Z_START, HALL.Z_START);
-tiledBox("quai.tiles", v3(E + 0.85, H, PLATFORM.Z_START), v3(B, H + 0.008, HALL.Z_START), MATERIALS.tiles, TILE.TILES, false);
+platformStrips("quai.south", PLATFORM.Z_START, NOTCH.Z0);
+platformStrips("quai.north", NOTCH.Z1, HALL.Z_START);
+[[E + 0.95, PLATFORM.Z_START, NOTCH.Z0], [NOTCH.X1, NOTCH.Z0, NOTCH.Z1], [E + 0.95, NOTCH.Z1, HALL.Z_START]].forEach(([x0, z0, z1], i) =>
+    tiledBox(`quai.tiles.${i}`, v3(x0, H, z0), v3(B, H + 0.008, z1), VM.asphalt, side(VM.asphalt), false));
 
 // Mur du fond du quai et muret à l'extrémité sud
 // Deux portes (annex.ts) : au sud vers la salle d'attente, au nord vers les objets trouvés
 [[PLATFORM.Z_START - 0.4, -20], [-17, 12], [15, HALL.Z_START]].forEach(([z0, z1], i) =>
-    tiledBox(`quai.backWall.${i}`, v3(B, 0, z0), v3(B + 0.4, H + PLATFORM.BACK_WALL_H, z1), MATERIALS.concrete, TILE.CONCRETE));
+    tiledBox(`quai.backWall.${i}`, v3(B, 0, z0), v3(B + 0.4, H + PLATFORM.BACK_WALL_H, z1), VM.cream, side(VM.cream)));
 for (const z of [-18.5, 13.5]) {
-    tiledBox(`quai.backWall.lintel.${z}`, v3(B, H + 2.8, z - 1.5), v3(B + 0.4, H + PLATFORM.BACK_WALL_H, z + 1.5), MATERIALS.concrete, TILE.CONCRETE);
+    tiledBox(`quai.backWall.lintel.${z}`, v3(B, H + 2.8, z - 1.5), v3(B + 0.4, H + PLATFORM.BACK_WALL_H, z + 1.5), VM.cream, side(VM.cream));
 }
-tiledBox("quai.endWall",  v3(E, H, PLATFORM.Z_START - 0.4), v3(B, H + 1.1, PLATFORM.Z_START), MATERIALS.concreteDark, TILE.CONCRETE);
-// Mur de soutènement de l'autre côté des voies (ferme la perspective à gauche)
-tiledBox("quai.westWall", v3(-7.4, 0, PLATFORM.Z_START - 10), v3(-7, 3, HALL.Z_START), MATERIALS.concreteDark, TILE.CONCRETE);
+tiledBox("quai.endWall",  v3(E, H, PLATFORM.Z_START - 0.4), v3(B, H + 1.1, PLATFORM.Z_START), VM.rubble, side(VM.rubble));
 
 /*
     BLOCAGES DU PARCOURS (murs invisibles, plus hauts qu'un saut, jamais dessinés).
@@ -197,12 +215,12 @@ barrier("spawn.zone2", v3(E - 0.1, H, SPAWN.z - 1.5), v3(E + 0.05, H + 3, SPAWN.
 barrier("track.barrier.south", v3(-7, -0.5, PLATFORM.Z_START - 0.4), v3(E, H + 3, PLATFORM.Z_START));
 barrier("track.barrier.west",  v3(HALL.X_MIN, -0.5, HALL.Z_START - 0.3), v3(-E, H + 3, HALL.Z_START));
 // Rame garée sur la voie voisine : on la contourne par le sud, on ne la traverse pas
-barrier("track.barrier.cars",  v3(-6.6, -0.5, -10), v3(-3, H + 3, 27.2));
+barrier("track.barrier.cars",  v3(-6.6, -0.5, -13), v3(-3, H + 3, 30.2));
 // ZONE 3 - accès aux rails au niveau de la rame : portail en travers de la voie (portail gris de
-// barricade.ts et barriere.glb), puis bord du quai fermé jusqu'au pignon nord
+// barricade.ts et barriere.glb), puis bord du quai fermé jusqu'à la clôture nord
 barrier("rails.zone3.gate", v3(-E, -0.5, BLOCK - 0.15), v3(E, H + 3, BLOCK + 0.15));
 barrier("rails.zone3.edge", v3(E - 0.1, 0, BLOCK - 0.15), v3(E, H + 3, HALL.Z_END));
-// Passage du train dans le pignon nord : on ne sort pas de la halle à pied
+// Passage du train dans la clôture nord : on ne sort pas de la gare à pied
 barrier("quai.barrier.north", v3(E, H, HALL.Z_END - 0.3), v3(HALL.TRACK_OPENING_W / 2 + 0.1, H + 3, HALL.Z_END));
 
 // Écran d'information du quai, suspendu à une potence
@@ -224,142 +242,34 @@ framedSign("quai.screen", {
 }, v3(6.4, H + 2.85, screenZ), 0, true);
 
 /* ========================================================================== */
-/* 3. HALLE VOYAGEURS                                                          */
+/* 3. COUR DU CHALET                                                           */
 /* ========================================================================== */
 setZone("hall");
-// Sol du hall des pas perdus : même niveau que le quai, plus large, puis ses revêtements
-tiledBox("hall.floor", v3(E, 0, HALL.Z_START), v3(HALL.X_MAX, H, HALL.Z_END), MATERIALS.concrete, TILE.CONCRETE);
+// Sol de la cour : même niveau que le quai, plus large, même asphalte
+tiledBox("hall.floor", v3(E, 0, HALL.Z_START), v3(HALL.X_MAX, H, HALL.Z_END), VM.ashlar, side(VM.ashlar));
 platformStrips("hall", HALL.Z_START, HALL.Z_END);
-tiledBox("hall.tiles", v3(E + 0.85, H, HALL.Z_START), v3(HALL.X_MAX, H + 0.008, HALL.Z_END), MATERIALS.tiles, TILE.TILES, false);
+tiledBox("hall.tiles", v3(E + 0.95, H, HALL.Z_START), v3(HALL.X_MAX, H + 0.008, HALL.Z_END), VM.asphalt, side(VM.asphalt), false);
 
-// Rayon et centre de la voûte en plein cintre posée sur les deux murs
-const R  = (HALL.X_MAX - HALL.X_MIN) / 2;   // 17 m
-const CX = (HALL.X_MAX + HALL.X_MIN) / 2;   // Axe de la voûte (x = 9)
-const CY = HALL.WALL_H;                     // Naissance de la voûte (y = 8)
-
-// Murs latéraux
-tiledBox("hall.wall.west", v3(HALL.X_MIN - 0.4, 0, HALL.Z_START), v3(HALL.X_MIN, HALL.WALL_H, HALL.Z_END), MATERIALS.concrete, TILE.CONCRETE);
-tiledBox("hall.wall.east", v3(HALL.X_MAX, 0, HALL.Z_START), v3(HALL.X_MAX + 0.4, HALL.WALL_H, HALL.Z_END), MATERIALS.concrete, TILE.CONCRETE);
-// Mur sud du hall des pas perdus (entre le mur du quai et le mur est)
-tiledBox("hall.wall.south", v3(B, 0, HALL.Z_START - 0.4), v3(HALL.X_MAX + 0.4, HALL.WALL_H, HALL.Z_START), MATERIALS.concrete, TILE.CONCRETE);
 // Quai opposé (voie 8, inaccessible), de l'autre côté de la voie
-tiledBox("hall.quaiWest", v3(HALL.X_MIN, 0, HALL.Z_START), v3(-E, H, HALL.Z_END), MATERIALS.concrete, TILE.CONCRETE);
+tiledBox("hall.quaiWest", v3(HALL.X_MIN, 0, HALL.Z_START), v3(-E, H, HALL.Z_END), VM.ashlar, side(VM.ashlar));
+tiledBox("hall.quaiWest.top", v3(HALL.X_MIN, H, HALL.Z_START), v3(-E - 0.45, H + 0.008, HALL.Z_END), VM.asphalt, side(VM.asphalt), false);
 tiledBox("hall.quaiWest.edge", v3(-E - 0.45, H, HALL.Z_START), v3(-E, H + 0.012, HALL.Z_END), MATERIALS.edgeWhite, 1, false);
+// Le chalet, son auvent, les clôtures et le portique : chalet.ts
 
-// Mur nord : percé d'un passage pour le train (sous la verrière)
-wallWithHole("hall.wall.north", "z", HALL.Z_END, HALL.Z_END + 0.4,
-    HALL.X_MIN - 0.4, HALL.X_MAX + 0.4, 0, HALL.WALL_H,
-    -HALL.TRACK_OPENING_W / 2, HALL.TRACK_OPENING_W / 2, 0, HALL.TRACK_OPENING_H,
-    MATERIALS.concrete, TILE.CONCRETE);
-
-// Fenêtres hautes du mur est (verre sombre à peine éclairé par la ville)
-const windowModel = register(MeshBuilder.CreatePlane("hall.window", { width:2.6, height:4.6 }, scene));
-windowModel.material   = MATERIALS.window;
-windowModel.rotation.y = Math.PI / 2;  // Le plan regarde vers −X (vers l'intérieur de la halle)
-windowModel.position.set(HALL.X_MAX - 0.02, H + 3.4, 37);
-[45, 65, 73].forEach((z, i) => {
-    const w = windowModel.createInstance(`hall.window.${i}`);
-    w.position.set(HALL.X_MAX - 0.02, H + 3.4, z);
-});
-
-/* Voûte : surface réglée (ribbon) entre deux demi-cercles identiques, au sud et au nord.
-   Un point du demi-cercle à l'angle a : (CX + R·cos a, CY + R·sin a), a allant de π (ouest) à 0 (est).
-   Les UV sont calculées en mètres (longueur d'arc, distance en z) pour que la tôle ne soit pas étirée. */
-const VAULT_STEPS = 40;
-const vaultPaths:Vector3[][] = [];
-const vaultUVs:Vector2[]     = [];
-for (const z of [HALL.Z_START, HALL.Z_END]) {
-    const path:Vector3[] = [];
-    for (let k = 0; k <= VAULT_STEPS; k++) {
-        const a = Math.PI - Math.PI * k / VAULT_STEPS;
-        path.push(v3(CX + R * Math.cos(a), CY + R * Math.sin(a), z));
-        vaultUVs.push(new Vector2((Math.PI * R * k / VAULT_STEPS) / TILE.STEEL, z / TILE.STEEL));
-    }
-    vaultPaths.push(path);
-}
-const vault = register(MeshBuilder.CreateRibbon("hall.vault", { pathArray:vaultPaths, uvs:vaultUVs }, scene));
-vault.material   = MATERIALS.roof;
-vault.isPickable = false;
-vault.freezeWorldMatrix();
-
-/* Arcs métalliques de la charpente : un tube qui suit un demi-cercle (un peu sous la voûte),
-   créé une seule fois puis INSTANCIÉ tous les ARCH_STEP mètres (une seule géométrie en mémoire). */
-const archPath:Vector3[] = [];
-for (let k = 0; k <= 32; k++) {
-    const a = Math.PI * k / 32;
-    archPath.push(v3(CX + (R - 0.2) * Math.cos(a), CY + (R - 0.2) * Math.sin(a), 0));
-}
-// (Les instances utilisent l'éclairage de leur modèle : enregistrer le modèle suffit.)
-const archModel = register(MeshBuilder.CreateTube("hall.arch", { path:archPath, radius:0.16, tessellation:8, cap:Mesh.CAP_ALL }, scene));
-archModel.material   = MATERIALS.steelPlain;
-archModel.isPickable = false;
-archModel.position.z = HALL.Z_START;
-for (let z = HALL.Z_START + HALL.ARCH_STEP, i = 0; z <= HALL.Z_END; z += HALL.ARCH_STEP, i++) {
-    const arch = archModel.createInstance(`hall.arch.${i}`);
-    arch.position.z = z;
-}
-// Pannes : poutres longitudinales qui relient les arcs (instances d'un même pavé)
-const purlinModel = register(MeshBuilder.CreateBox("hall.purlin", { width:0.18, height:0.25, depth:HALL.Z_END - HALL.Z_START }, scene));
-purlinModel.material  = MATERIALS.steelPlain;
-purlinModel.isVisible = false; // Le modèle sert uniquement de source aux instances
-[20, 45, 70, 90, 110, 135, 160].forEach((deg, i) => {
-    const a = deg * Math.PI / 180;
-    const purlin = purlinModel.createInstance(`hall.purlin.${i}`);
-    purlin.position.set(CX + (R - 0.35) * Math.cos(a), CY + (R - 0.35) * Math.sin(a), (HALL.Z_START + HALL.Z_END) / 2);
-    purlin.rotation.z = a; // La poutre s'incline comme la voûte à cet endroit
-});
-
-/* Verrière du pignon nord : demi-disque de verre + montants et traverses.
-   Ses matériaux ignorent le brouillard : on la voit luire au bout de la perspective dès le quai.
-   (Les vitres brisées et le panneau « 8847 - VOIE FERMÉE » sont ajoutés par environment.ts.) */
-export const verriereRoot = new TransformNode("hall.verriere", scene);
-verriereRoot.position.set(CX, CY, HALL.Z_END + 0.2);
-// CreateDisc avec arc = 0.5 : angles de 0 à π → demi-disque supérieur
-const glass = register(MeshBuilder.CreateDisc("hall.verriere.glass", { radius:R, arc:0.5, tessellation:64, sideOrientation:Mesh.DOUBLESIDE }, scene));
-glass.material   = MATERIALS.glass;
-glass.parent     = verriereRoot;
-glass.isPickable = false;
-// Profilés : un cube unité instancié puis étiré (scaling) à la bonne longueur
-const mullionModel = register(MeshBuilder.CreateBox("hall.verriere.mullion", { size:1 }, scene));
-mullionModel.material  = MATERIALS.glassFrame;
-mullionModel.isVisible = false;
-let mullionIndex = 0;
-function addMullion(x:number, y:number, sx:number, sy:number):void {
-    const m = mullionModel.createInstance(`hall.verriere.mullion.${mullionIndex++}`);
-    m.parent = verriereRoot;
-    m.position.set(x, y, 0);
-    m.scaling.set(sx, sy, 0.25);
-}
-const MULLION_STEP = 2.9;
-for (let k = -5; k <= 5; k++) {
-    // Montant vertical : sa hauteur suit le cercle (théorème de Pythagore : h = √(R² − dx²))
-    const dx = k * MULLION_STEP;
-    const h  = Math.sqrt(R * R - dx * dx);
-    addMullion(dx, h / 2, 0.14, h);
-}
-for (let j = 0; j <= 5; j++) {
-    // Traverse horizontale : sa largeur suit le cercle (w = 2·√(R² − dy²))
-    const dy = j * MULLION_STEP;
-    addMullion(0, dy, 2 * Math.sqrt(R * R - dy * dy), 0.14);
-}
-// Cadre extérieur en arc (même tube que la charpente)
-const verriereArch = archModel.createInstance("hall.verriere.arch");
-verriereArch.position.z = HALL.Z_END + 0.2;
-
-// Grand écran du hall, fixé sur le mur est (rotation π/2 → l'écran regarde vers −X, vers l'intérieur)
+// Écran de la salle d'attente, au-dessus des guichets (rotation π/2 → l'écran regarde vers −X, vers l'entrée)
 framedSign("hall.mainScreen", {
-    width:9, height:3.4, emissive:true, glow:1.2, border:PALETTE.HEX.ACIER,
+    width:3.7, height:1.4, emissive:true, glow:1.2, border:PALETTE.HEX.ACIER,
     lines:[
         { text:"Vendredi 13 mars. 23:47.", size:0.17, weight:500 },
         { text:"Train 8847.",              size:0.26, weight:700 },
         { text:"Retard.",                  size:0.17, weight:700, color:PALETTE.HEX.AMBRE },
     ],
-}, v3(HALL.X_MAX - 0.08, H + 4.8, 55), Math.PI / 2);
+}, v3(CHALET.X1 - 0.25, H + 4, CHALET.DOOR_Z), Math.PI / 2);
 
 /* ========================================================================== */
 /* 4. DÉPÔT TECHNIQUE                                                          */
 /* ========================================================================== */
-setZone("depot");
+setZone("depot", "atelier");
 // Où la voie traverse-t-elle les murs ouest et est ? On cherche sur la courbe le premier
 // point qui dépasse l'abscisse du mur : les portails sont centrés dessus.
 const tDepotIn  = findTrackT(p => p.x >= DEPOT.X_MIN);
@@ -367,19 +277,20 @@ const tDepotOut = findTrackT(p => p.x >= DEPOT.X_MAX, tDepotIn);
 const depotInZ  = trackPoint(tDepotIn).z;
 const depotOutZ = trackPoint(tDepotOut).z;
 
-tiledBox("depot.floor", v3(DEPOT.X_MIN, 0, DEPOT.Z_MIN), v3(DEPOT.X_MAX, 0.04, DEPOT.Z_MAX), MATERIALS.concreteDark, TILE.CONCRETE);
-tiledBox("depot.wall.south", v3(DEPOT.X_MIN - 0.4, 0, DEPOT.Z_MIN - 0.4), v3(DEPOT.X_MAX + 0.4, DEPOT.HEIGHT, DEPOT.Z_MIN), MATERIALS.steel, TILE.STEEL);
-tiledBox("depot.wall.north", v3(DEPOT.X_MIN - 0.4, 0, DEPOT.Z_MAX), v3(DEPOT.X_MAX + 0.4, DEPOT.HEIGHT, DEPOT.Z_MAX + 0.4), MATERIALS.steel, TILE.STEEL);
+tiledBox("depot.floor", v3(DEPOT.X_MIN, 0, DEPOT.Z_MIN), v3(DEPOT.X_MAX, 0.04, DEPOT.Z_MAX), VM.cement, side(VM.cement));
+tiledBox("depot.wall.south", v3(DEPOT.X_MIN - 0.4, 0, DEPOT.Z_MIN - 0.4), v3(DEPOT.X_MAX + 0.4, DEPOT.HEIGHT, DEPOT.Z_MIN), VM.brick, side(VM.brick));
+tiledBox("depot.wall.north", v3(DEPOT.X_MIN - 0.4, 0, DEPOT.Z_MAX), v3(DEPOT.X_MAX + 0.4, DEPOT.HEIGHT, DEPOT.Z_MAX + 0.4), VM.brick, side(VM.brick));
 wallWithHole("depot.wall.west", "x", DEPOT.X_MIN - 0.4, DEPOT.X_MIN, DEPOT.Z_MIN, DEPOT.Z_MAX, 0, DEPOT.HEIGHT,
-    depotInZ - DEPOT.OPENING_W / 2, depotInZ + DEPOT.OPENING_W / 2, 0, DEPOT.OPENING_H, MATERIALS.steel, TILE.STEEL);
+    depotInZ - DEPOT.OPENING_W / 2, depotInZ + DEPOT.OPENING_W / 2, 0, DEPOT.OPENING_H, VM.brick, side(VM.brick));
 wallWithHole("depot.wall.east", "x", DEPOT.X_MAX, DEPOT.X_MAX + 0.4, DEPOT.Z_MIN, DEPOT.Z_MAX, 0, DEPOT.HEIGHT,
-    depotOutZ - DEPOT.OPENING_W / 2, depotOutZ + DEPOT.OPENING_W / 2, 0, DEPOT.OPENING_H, MATERIALS.steel, TILE.STEEL);
-tiledBox("depot.roof", v3(DEPOT.X_MIN - 0.4, DEPOT.HEIGHT, DEPOT.Z_MIN - 0.4), v3(DEPOT.X_MAX + 0.4, DEPOT.HEIGHT + 0.3, DEPOT.Z_MAX + 0.4), MATERIALS.steel, TILE.STEEL);
+    depotOutZ - DEPOT.OPENING_W / 2, depotOutZ + DEPOT.OPENING_W / 2, 0, DEPOT.OPENING_H, VM.brick, side(VM.brick));
+tiledBox("depot.roof", v3(DEPOT.X_MIN - 0.4, DEPOT.HEIGHT, DEPOT.Z_MIN - 0.4), v3(DEPOT.X_MAX + 0.4, DEPOT.HEIGHT + 0.3, DEPOT.Z_MAX + 0.4), VM.planks, side(VM.planks));
 
 // Petit quai de la halte, au sud de la voie, à la hauteur du plancher du wagon
 const HQ = HALT.PLATFORM;
 const HY = PLATFORM.HEIGHT;
-tiledBox("depot.quai", v3(HQ.X_MIN, 0, DEPOT.Z_MIN), v3(HQ.X_MAX, HY, HQ.EDGE_Z), MATERIALS.concrete, TILE.CONCRETE);
+tiledBox("depot.quai", v3(HQ.X_MIN, 0, DEPOT.Z_MIN), v3(HQ.X_MAX, HY, HQ.EDGE_Z), VM.ashlar, side(VM.ashlar));
+tiledBox("depot.quai.top", v3(HQ.X_MIN, HY, DEPOT.Z_MIN), v3(HQ.X_MAX, HY + 0.008, HQ.EDGE_Z - 0.45), VM.cement, side(VM.cement), false);
 tiledBox("depot.quai.edge", v3(HQ.X_MIN, HY, HQ.EDGE_Z - 0.45), v3(HQ.X_MAX, HY + 0.012, HQ.EDGE_Z), MATERIALS.edgeWhite, 1, false);
 // Barrières invisibles sur les trois côtés ouverts
 barrier("depot.barrier.edge", v3(HQ.X_MIN, HY, HQ.EDGE_Z - 0.1), v3(HQ.X_MAX, HY + 3, HQ.EDGE_Z));
@@ -431,14 +342,14 @@ for (let i = 0; i <= TUNNEL.SAMPLES; i++) {
     const s     = sectionAt(t);
     const along = (t - tTunnelStart) * TRACK_LENGTH;  // Distance parcourue depuis le portail (m)
     shellPaths.push(profile.map(p => toWorld(s, p)));
-    profile.forEach((_, k) => shellUVs.push(new Vector2(profileLength[k] / TILE.CONCRETE, along / TILE.CONCRETE)));
+    profile.forEach((_, k) => shellUVs.push(new Vector2(along / side(VM.vault), profileLength[k] / side(VM.vault))));
     // Sol : une simple bande entre les deux piédroits
     floorPaths.push([toWorld(s, new Vector2(-HALF, TUNNEL.FLOOR_Y)), toWorld(s, new Vector2(HALF, TUNNEL.FLOOR_Y))]);
     floorUVs.push(new Vector2(0, along / TILE.BALLAST), new Vector2(TUNNEL.WIDTH / TILE.BALLAST, along / TILE.BALLAST));
 }
 // CreateRibbon relie chaque chemin au suivant par des triangles : on obtient la coque complète
 const tunnelShell = register(MeshBuilder.CreateRibbon("tunnel.shell", { pathArray:shellPaths, uvs:shellUVs }, scene));
-tunnelShell.material       = MATERIALS.tunnel;
+tunnelShell.material       = VM.vault;
 tunnelShell.receiveShadows = true;
 tunnelShell.isPickable     = false;
 tunnelShell.freezeWorldMatrix();
@@ -471,7 +382,7 @@ function endPlate(name:string, t:number, push:number):void {
     const inner = profile.map(p => toWorld(s, p));
     const outer = profile.map(p => toWorld(s, projectOnFrame(p)));
     const plate = register(MeshBuilder.CreateRibbon(name, { pathArray:[inner, outer] }, scene));
-    plate.material   = MATERIALS.tunnel;
+    plate.material   = VM.vault;
     plate.isPickable = false;
     plate.freezeWorldMatrix();
 }
@@ -483,7 +394,7 @@ endPlate("tunnel.plate.arrival", tTunnelEnd, 0.08);
 const exitModel  = MeshBuilder.CreateBox("tunnel.exitSign", { width:0.06, height:0.14, depth:0.34 }, scene);
 exitModel.material  = MATERIALS.exitGreen;
 exitModel.isVisible = false;
-const lampModel  = MeshBuilder.CreateBox("tunnel.lamp", { width:0.06, height:0.1, depth:0.1 }, scene);
+const lampModel  = MeshBuilder.CreateBox("tunnel.lamp", { width:0.09, height:0.2, depth:0.14 }, scene);
 lampModel.material  = MATERIALS.amberLamp;
 lampModel.isVisible = false;
 const tunnelLength = (tTunnelEnd - tTunnelStart) * TRACK_LENGTH;
@@ -493,6 +404,7 @@ for (let d = 6, i = 0; d < tunnelLength - 2; d += TUNNEL.BEACON_STEP, i++) {
     const exit = exitModel.createInstance(`tunnel.exitSign.${i}`);
     exit.position   = toWorld(s, new Vector2(-HALF + 0.04, 1.1));
     exit.rotation.y = yaw;
+    if( Math.abs(d - 32) < 3.3 ) continue; // Inscription peinte à cet endroit (night_decor.ts)
     const lamp = lampModel.createInstance(`tunnel.lamp.${i}`);
     lamp.position   = toWorld(s, new Vector2(HALF - 0.04, 2.2));
     lamp.rotation.y = yaw;
@@ -506,37 +418,40 @@ const portal  = trackPoint(tTunnelStart);  // Point du rail au portail
 const MT      = TUNNEL.MASSIF_TOP;
 const M       = TUNNEL.MASSIF;
 // Façade percée : l'ouverture est un peu plus petite que la plaque d'about (qui la recouvre)
+const facadeTop = MT;
 wallWithHole("massif.facade", "x", TUNNEL.PORTAL_X, TUNNEL.PORTAL_X + TUNNEL.PORTAL_T,
-    M.Z_MIN, M.Z_MAX, -6, MT,
+    M.Z_MIN, M.Z_MAX, -6, facadeTop,
     portal.z - FRAME_W + 0.5, portal.z + FRAME_W - 0.5,
     portal.y + TUNNEL.FLOOR_Y, portal.y + FRAME_TOP - 0.5,
-    MATERIALS.concreteDark, TILE.CONCRETE);
-tiledBox("massif.top",   v3(TUNNEL.PORTAL_X, MT - 0.5, M.Z_MIN), v3(M.X_MAX, MT, M.Z_MAX), MATERIALS.ballast, TILE.BALLAST);
-tiledBox("massif.south", v3(TUNNEL.PORTAL_X, -8, M.Z_MIN - 0.4), v3(M.X_MAX, MT, M.Z_MIN), MATERIALS.concreteDark, TILE.CONCRETE);
-tiledBox("massif.north", v3(TUNNEL.PORTAL_X, -8, M.Z_MAX), v3(M.X_MAX, MT, M.Z_MAX + 0.4), MATERIALS.concreteDark, TILE.CONCRETE);
-tiledBox("massif.east",  v3(M.X_MAX, -8, M.Z_MIN), v3(M.X_MAX + 0.4, MT, M.Z_MAX), MATERIALS.concreteDark, TILE.CONCRETE);
+    VM.rubble, side(VM.rubble));
+// Couronnement de pierre ; au-delà, c'est la montagne (terrain.ts)
+tiledBox("massif.coping", v3(TUNNEL.PORTAL_X - 0.2, facadeTop, M.Z_MIN), v3(TUNNEL.PORTAL_X + TUNNEL.PORTAL_T, facadeTop + 0.4, M.Z_MAX), VM.ashlar, side(VM.ashlar));
 
 /* ========================================================================== */
-/* 7. SALLE DES CONSIGNES SOUTERRAINE (arrivée)                                */
+/* 7. HALTE DU TERMINUS (arrivée) : une corniche en plein air                */
 /* ========================================================================== */
 setZone("arrival");
 const AY   = ARRIVAL.FLOOR_Y;          // Niveau du rail à l'arrivée
 const aEnd = trackPoint(tTunnelEnd);
 // Sol de la voie (ballast) puis quai d'arrivée à droite de la voie
 tiledBox("arrival.trackbed", v3(ARRIVAL.X_MIN, AY - 0.8, ARRIVAL.Z_MIN), v3(ARRIVAL.X_MAX, AY + TUNNEL.FLOOR_Y, ARRIVAL.Z_MAX), MATERIALS.ballast, TILE.BALLAST);
-tiledBox("arrival.quai", v3(ARRIVAL.EDGE_X, AY + TUNNEL.FLOOR_Y, ARRIVAL.Z_MIN), v3(ARRIVAL.X_MAX, AY + H, ARRIVAL.Z_MAX), MATERIALS.concrete, TILE.CONCRETE);
+tiledBox("arrival.quai", v3(ARRIVAL.EDGE_X, AY + TUNNEL.FLOOR_Y - 0.4, ARRIVAL.Z_MIN), v3(ARRIVAL.X_MAX, AY + H, ARRIVAL.Z_MAX), VM.ashlar, side(VM.ashlar));
+tiledBox("arrival.quai.top", v3(ARRIVAL.EDGE_X + 0.45, AY + H, ARRIVAL.Z_MIN), v3(ARRIVAL.X_MAX, AY + H + 0.008, ARRIVAL.Z_MAX), VM.asphalt, side(VM.asphalt), false);
 tiledBox("arrival.quai.edge", v3(ARRIVAL.EDGE_X, AY + H, ARRIVAL.Z_MIN), v3(ARRIVAL.EDGE_X + 0.45, AY + H + 0.012, ARRIVAL.Z_MAX), MATERIALS.edgeWhite, 1, false);
 // Barrière invisible au bord du quai d'arrivée (on ne descend pas sur la voie)
 barrier("arrival.barrier.edge", v3(ARRIVAL.EDGE_X - 0.1, AY + H, ARRIVAL.Z_MIN), v3(ARRIVAL.EDGE_X, AY + H + 3, ARRIVAL.Z_MAX));
-// Murs, mur nord percé pour le tunnel, plafond
-const aTop = AY + ARRIVAL.HEIGHT;
-tiledBox("arrival.wall.west",  v3(ARRIVAL.X_MIN - 0.4, AY - 0.8, ARRIVAL.Z_MIN), v3(ARRIVAL.X_MIN, aTop, ARRIVAL.Z_MAX), MATERIALS.concreteDark, TILE.CONCRETE);
-wallWithHole("arrival.wall.east", "x", ARRIVAL.X_MAX, ARRIVAL.X_MAX + 0.4, ARRIVAL.Z_MIN, ARRIVAL.Z_MAX, AY - 0.8, aTop,
-    28, 31, AY + H, AY + H + 2.8, MATERIALS.concreteDark, TILE.CONCRETE);
-tiledBox("arrival.wall.south", v3(ARRIVAL.X_MIN - 0.4, AY - 0.8, ARRIVAL.Z_MIN - 0.4), v3(ARRIVAL.X_MAX + 0.4, aTop, ARRIVAL.Z_MIN), MATERIALS.concreteDark, TILE.CONCRETE);
+// Pas de mur au bout de la voie ni de plafond : la halte est ouverte sur la vallée et le viaduc (halt.ts).
+// À l'est, un mur de soutènement en pierre tient la montagne ; une porte y mène aux archives.
+const cliffTop = 4.6;
+wallWithHole("arrival.wall.east", "x", ARRIVAL.X_MAX, ARRIVAL.X_MAX + 0.4, ARRIVAL.Z_MIN - 2, ARRIVAL.Z_MAX, AY - 0.8, cliffTop,
+    28, 31, AY + H, AY + H + 2.8, VM.rubble, side(VM.rubble));
+tiledBox("arrival.wall.coping", v3(ARRIVAL.X_MAX - 0.15, cliffTop, ARRIVAL.Z_MIN - 2), v3(ARRIVAL.X_MAX + 0.55, cliffTop + 0.35, ARRIVAL.Z_MAX), VM.ashlar, side(VM.ashlar));
+// Au nord, la tête du tunnel
 wallWithHole("arrival.wall.north", "z", ARRIVAL.Z_MAX, ARRIVAL.Z_MAX + 0.4,
-    ARRIVAL.X_MIN - 0.4, ARRIVAL.X_MAX + 0.4, AY - 0.8, aTop,
+    ARRIVAL.X_MIN - 2, ARRIVAL.X_MAX + 0.4, AY - 0.8, 10,
     aEnd.x - FRAME_W + 0.5, aEnd.x + FRAME_W - 0.5,
     aEnd.y + TUNNEL.FLOOR_Y, aEnd.y + FRAME_TOP - 0.5,
-    MATERIALS.concreteDark, TILE.CONCRETE);
-tiledBox("arrival.ceiling", v3(ARRIVAL.X_MIN - 0.4, aTop, ARRIVAL.Z_MIN - 0.4), v3(ARRIVAL.X_MAX + 0.4, aTop + 0.4, ARRIVAL.Z_MAX + 0.4), MATERIALS.concreteDark, TILE.CONCRETE);
+    VM.rubble, side(VM.rubble));
+tiledBox("arrival.north.coping", v3(ARRIVAL.X_MIN - 2, 10, ARRIVAL.Z_MAX - 0.2), v3(ARRIVAL.X_MAX + 0.4, 10.4, ARRIVAL.Z_MAX + 0.5), VM.ashlar, side(VM.ashlar));
+// Garde-corps invisible au bout du quai : au-delà, c'est le vide
+barrier("arrival.barrier.south", v3(ARRIVAL.EDGE_X, AY + H, ARRIVAL.Z_MIN), v3(ARRIVAL.X_MAX, AY + H + 3, ARRIVAL.Z_MIN + 0.2));

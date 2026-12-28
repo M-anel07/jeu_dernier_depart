@@ -3,6 +3,7 @@ import { DynamicTexture, Mesh, MeshBuilder, type StandardMaterial, type Transfor
 import { scene } from "./base.ts";
 import { STATION, WAGON } from "./config.ts";
 import { createMaterial, seededRandom } from "./materials.ts";
+import { NOTCH } from "./station.ts";
 import { wagonRoot } from "./wagon.ts";
 import { addToZones, type ZoneName } from "./zones.ts";
 
@@ -137,7 +138,9 @@ function floor(zone:ZoneName, n:number, x0:number, x1:number, y:number, z0:numbe
         const size = (1.6 + rand() * 2.4) * scale;
         // Réparties le long de Z (une par tranche) pour éviter les paquets ; hauteur à peine décalée
         const z = z0 + (z1 - z0) * (i + rand()) / n;
-        stamp(model, x0 + rand() * (x1 - x0), y + (i % 5) * 0.0006, z, Math.PI / 2, rand() * Math.PI * 2, size, size, parent);
+        const x = x0 + rand() * (x1 - x0);
+        if( zone === "quai" && x < NOTCH.X1 + 2 && z > NOTCH.Z0 - 2 && z < NOTCH.Z1 + 2 ) continue; // Escalier du passage à niveau
+        stamp(model, x, y + (i % 5) * 0.0006, z, Math.PI / 2, rand() * Math.PI * 2, size, size, parent);
     }
 }
 /* Sème `n` taches le long d'un mur. Le plan regarde vers −Z : `facing` le tourne
@@ -153,7 +156,7 @@ function wall(zones:ZoneName[], n:number, facing:number, at:(u:number) => [x:num
 }
 const RIGHT = Math.PI / 2, LEFT = -Math.PI / 2, SOUTH = Math.PI, NORTH = 0;
 const between = (a:number, b:number, u:number) => a + (b - a) * u;
-const { PLATFORM, HALL, DEPOT, ARRIVAL } = STATION;
+const { PLATFORM, HALL, CHALET, DEPOT, ARRIVAL } = STATION;
 
 /* SOLS (au-dessus des revêtements de quai, épais de 12 mm) */
 floor("quai", 34, 2.8, 9.6, H + 0.017, PLATFORM.Z_START + 1, HALL.Z_START - 1);
@@ -163,19 +166,15 @@ floor("depot", 16, 30, 66, 0.06, 121, 128.5, null, 1.5);              // Atelier
 floor("arrival", 14, 97.5, 104.5, ARRIVAL.FLOOR_Y + H + 0.017, 26, 44);
 
 /* MURS (6 mm devant la paroi : les textes, tags et écrans restent par-dessus) */
-// Quai : mur du fond et mur de soutènement d'en face
+// Quai : mur du fond
 wall(["quai"], 22, RIGHT, u => [PLATFORM.BACK_X - 0.006, between(-39, 28, u)], H + 0.7, H + 2.9, 2.2);
-wall(["quai"], 14, LEFT,  u => [-6.994, between(-39, 28, u)], 1.1, 2.1, 1.8);
-// Halle : mur est, pignon sud et pignon nord (de part et d'autre du passage du train)
-wall(["hall"], 18, RIGHT, u => [HALL.X_MAX - 0.006, between(32, 78, u)], H + 0.8, 6, 3);
-wall(["hall"], 6,  SOUTH, u => [between(12, 24, u), HALL.Z_START + 0.006], H + 1, 5.5, 3);
-wall(["hall"], 7,  NORTH, u => [between(5, 25, u), HALL.Z_END - 0.006], H + 0.8, 5.8, 3);
+// Chalet : soubassement de pierre côté quai
+wall(["hall"], 5, RIGHT, u => [CHALET.X0 - 0.156, between(48, 53, u)], H + 0.5, H + 1.4, 1.5);
 // Dépôt : les deux grands murs
 wall(["depot"], 14, SOUTH, u => [between(30, 66, u), DEPOT.Z_MIN + 0.006], 1.8, 5.5, 3.2);
 wall(["depot"], 10, NORTH, u => [between(30, 66, u), DEPOT.Z_MAX - 0.006], 2.5, 6, 3.2);
 // Salle des consignes
 wall(["arrival"], 7, RIGHT, u => [ARRIVAL.X_MAX - 0.006, between(25, 45, u)], -1.6, 1.4, 2.4);
-wall(["arrival"], 7, LEFT,  u => [ARRIVAL.X_MIN + 0.006, between(25, 45, u)], -2.4, 1.4, 2.8);
 
 /* RAMES GARÉES : flancs encrassés (mêmes zones que les caisses ; les tags restent devant) */
 const RAME:ZoneName[] = ["quai", "exterieur", "depot"];

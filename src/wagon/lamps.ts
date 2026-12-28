@@ -72,7 +72,7 @@ const FLAT = new Vector3(Math.PI / 2, 0, 0); // Plan couché au sol
 // Sous chaque néon du quai : une large flaque froide
 for (const z of LIGHTS.NEON.Z_LIST) instance(coldPool, new Vector3(LIGHTS.NEON.X, H + 0.03, z), 9, 9, FLAT.clone());
 
-// Appliques du mur du quai (dès le point de départ) et du mur est de la halle
+// Appliques du mur du quai (dès le point de départ) et de la façade du chalet
 function sconce(x:number, y:number, z:number, side:number):void {
     const lamp = bulb.createInstance(`lamps.bulb.${count++}`);
     lamp.position.set(x - side * 0.14, y, z);
@@ -81,7 +81,7 @@ function sconce(x:number, y:number, z:number, side:number):void {
     instance(warmPool, new Vector3(x - side * 1.7, H + 0.034, z), 4.5, 6, FLAT.clone());
 }
 for (let z = -37; z <= 27; z += 9.2) sconce(STATION.PLATFORM.BACK_X, H + 3.2, z, 1);
-for (let z = 35; z <= 75; z += 10)   sconce(STATION.HALL.X_MAX, H + 2.7, z, 1);
+for (const z of [48, 54.2, 57.8, 64]) sconce(STATION.CHALET.X0 - 0.16, H + 2.55, z, 1);
 
 // La coupure de courant éteint aussi ces lampes
 hooksRenderLoop.set("lamps.power", () => {

@@ -3,7 +3,7 @@ import { LEVER } from "../config.ts";
 import { hooksRenderLoop } from "../controls/refresh.ts";
 import { leverHitbox, leverPulled, leverVisuals, openLeverGuard, pullLever } from "../lever.ts";
 import { playerOnBoard } from "../player.ts";
-import { hasClue, leverReady, missingClues } from "../inquiry.ts";
+import { hasClue, leverReady } from "../inquiry.ts";
 import { think } from "../narrative.ts";
 import { playGate, playLeverClunk, playMetalHit } from "../audio.ts";
 import { departTrain } from "./wagon_onRails.ts";
@@ -11,10 +11,11 @@ import { departTrain } from "./wagon_onRails.ts";
 /*
     Le levier d'arrêt d'urgence, vu comme un objet à actionner (touche E uniquement : aucun clic ne déclenche d'action).
     La visée est gérée avec les autres objets par interactions.ts.
-    Il reste plombé tant que l'enquête est insuffisante : on est alors prévenu de ce qui manque.
+    Il reste plombé tant que l'enquête est insuffisante. Le voyageur le sent (« il doit me manquer quelque chose »),
+    sans liste à cocher : le détail est sur le plan (M).
 */
 
-let warning = 0; // Durée restante de l'explication « il manque… » (s)
+let warning = 0; // Durée restante de la remarque (s)
 hooksRenderLoop.set("lever.state", (dt:number) => {
     warning -= dt;
     if( leverReady() ) openLeverGuard();
@@ -25,7 +26,7 @@ export const leverItem = {
     visuals  : leverVisuals,
     reach    : LEVER.REACH,
     label    : () => leverReady() ? "E : actionner l'arrêt d'urgence"
-        : warning > 0 ? `Il manque ${missingClues()}` : "Levier plombé - E : examiner",
+        : warning > 0 ? "Plombé. Il doit me manquer quelque chose." : "Levier plombé - E : examiner",
     available: () => !leverPulled && playerOnBoard,
     use      : () => {
         if( !leverReady() ) {

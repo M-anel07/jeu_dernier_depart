@@ -3,6 +3,7 @@ import { Color3, Mesh, MeshBuilder, TransformNode, Vector3 } from "@babylonjs/co
 import { scene } from "./base.ts";
 import { createMaterial, MATERIALS } from "./materials.ts";
 import { createSign } from "./signage.ts";
+import { VM } from "./village_materials.ts";
 import { addToZones } from "./zones.ts";
 
 /*
@@ -49,7 +50,7 @@ function portal(name:string, position:Vector3, yaw:number, label:string):void {
     // Cadre extrudé en béton
     const frame = MeshBuilder.ExtrudeShape(`${name}.frame`, { shape:FRAME_SHAPE, path:horseshoe(), cap:Mesh.CAP_ALL }, scene);
     frame.parent     = root;
-    frame.material   = MATERIALS.concreteDark;
+    frame.material   = VM.ashlar;
     frame.isPickable = false;
     addToZones(frame, ["exterieur"]);
     // Fond noir (le tunnel dans le noir) et massif de terre derrière
@@ -62,7 +63,7 @@ function portal(name:string, position:Vector3, yaw:number, label:string):void {
     const mass = MeshBuilder.CreateBox(`${name}.mass`, { width:HALF_W * 2 + 8, height:WALL_H + HALF_W + 3, depth:6 }, scene);
     mass.parent = root;
     mass.position.set(0, (WALL_H + HALF_W + 3) / 2, 3.5);
-    mass.material = MATERIALS.concreteDark;
+    mass.material = VM.rubble;
     mass.isPickable = false;
     addToZones(mass, ["exterieur"]);
     // Grille de condamnation : barreaux instanciés, bande basse et haute, collisions pleines
@@ -84,11 +85,11 @@ function portal(name:string, position:Vector3, yaw:number, label:string):void {
         lines:[{ text:label, size:0.3, weight:700, align:"center" }],
     });
     sign.parent = root;
-    sign.position.set(0, 3.3, -0.15);
+    sign.position.set(0, 3.3, 0.1); // Vissée sur les barreaux
     sign.isPickable = false;
 }
 
 // Voie en impasse (z = 140) : tunnel n°2, condamné
 portal("tunnels.dead", new Vector3(0, 0, 142), 0, "TUNNEL N°2 - CONDAMNÉ");
-// Voie du triage (z = 100) : tunnel de la voie 12, fermé
-portal("tunnels.yard", new Vector3(-12, 0, 102), 0, "TRIAGE - VOIE 12 - FERMÉE");
+// Voie du triage : tunnel de la voie 12, fermé
+portal("tunnels.yard", new Vector3(-12, 0, 141), 0, "TRIAGE - VOIE 12 - FERMÉE");

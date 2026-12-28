@@ -70,11 +70,11 @@ leverHitbox.parent     = leverRoot;
 leverHitbox.position.z = -0.15;
 leverHitbox.isVisible  = false;
 
-/* PLOMBAGE : une cage jaune devant la manette. Elle se relève quand l'enquête est suffisante. */
+/* PLOMBAGE : une cage jaune devant la manette. Elle s'ouvre comme une porte quand l'enquête est suffisante. */
 const guardMaterial = createMaterial("lever.guard", { color:PALETTE.AMBRE, emissive:PALETTE.AMBRE.scale(0.35), specular:0.5 });
 const guard = new TransformNode("lever.guard", scene);
 guard.parent = leverRoot;
-guard.position.set(0, 0.46, -0.06); // Charnière au-dessus du boîtier
+guard.position.set(-0.18, 0.46, -0.06); // Charnière à gauche du boîtier : ouverte, la cage ne cache pas la plaque « Voiture 6 »
 const rod = MeshBuilder.CreateCylinder("lever.guard.rod", { diameter:0.035, height:1, tessellation:8 }, scene);
 rod.material   = guardMaterial;
 rod.isVisible  = false;
@@ -90,15 +90,14 @@ function guardBar(x:number, y:number, z:number, length:number, rx:number, rz:num
     bar.rotation.set(rx, 0, rz);
     bar.isPickable = false;
 }
-for (const x of [-0.18, 0, 0.18]) guardBar(x, -0.24, -0.3, 0.48, 0, 0);     // Barreaux verticaux
-for (const y of [0, -0.48]) guardBar(0, y, -0.3, 0.4, 0, Math.PI / 2);      // Traverses
-for (const x of [-0.18, 0.18]) guardBar(x, 0, -0.17, 0.26, Math.PI / 2, 0); // Bras de charnière
+for (const x of [0, 0.18, 0.36]) guardBar(x, -0.24, -0.3, 0.48, 0, 0);     // Barreaux verticaux
+for (const y of [0, -0.48]) guardBar(0.18, y, -0.3, 0.4, 0, Math.PI / 2);      // Traverses
+for (const y of [0, -0.48]) guardBar(0, y, -0.17, 0.26, Math.PI / 2, 0); // Bras de charnière
 
 const sealSign = createSign("lever.seal", {
-    width:1.15, height:0.26, emissive:true, glow:0.9, background:PALETTE.HEX.BLEU_NUIT, border:PALETTE.HEX.AMBRE,
+    width:0.62, height:0.2, emissive:true, glow:0.9, background:PALETTE.HEX.BLEU_NUIT, border:PALETTE.HEX.AMBRE,
     lines:[
-        { text:"PLOMBÉ",                            size:0.34, weight:700, align:"center", color:PALETTE.HEX.AMBRE },
-        { text:"Constatez l'incident avant d'agir", size:0.26, align:"center" },
+        { text:"PLOMBÉ", size:0.56, weight:700, align:"center", color:PALETTE.HEX.AMBRE },
     ],
 });
 sealSign.parent     = leverRoot;
@@ -112,8 +111,8 @@ export function openLeverGuard():void {
     sealSign.setEnabled(false);
 }
 hooksRenderLoop.set("lever.guard", (dt:number) => {
-    // Rotation positive autour de la charnière : la cage part vers l'avant puis monte
-    if( guardOpen ) guard.rotation.x = Math.min(2.1, guard.rotation.x + dt * 3);
+    // Lacet positif autour de la charnière verticale : la cage pivote vers la gauche, comme une porte
+    if( guardOpen ) guard.rotation.y = Math.min(1.75, guard.rotation.y + dt * 3);
 });
 
 export const leverVisuals = [box, handle, grip] as Mesh[];

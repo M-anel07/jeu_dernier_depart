@@ -1,11 +1,14 @@
 // src/wagon/rames.ts
-import { Color3, Mesh, MeshBuilder, Vector3 } from "@babylonjs/core";
+import { Color3, MeshBuilder, Vector3 } from "@babylonjs/core";
 import { scene } from "./base.ts";
-import { PALETTE, RAILS } from "./config.ts";
+import { Kit } from "./build_kit.ts";
+import { RAILS } from "./config.ts";
 import { createSign } from "./signage.ts";
 import { createMaterial, MATERIALS } from "./materials.ts";
 import { hooksRenderLoop } from "./controls/refresh.ts";
 import { mood } from "./night.ts";
+import { drawCab } from "./cab.ts";
+import { drawCar, paintwork, RAME } from "./rame.ts";
 import { RAIL_SHAPE, sleeperModel } from "./rails.ts";
 import { addToZones } from "./zones.ts";
 
@@ -19,43 +22,35 @@ import { addToZones } from "./zones.ts";
     « quai + exterieur + depot » → ambiance, lune, phares, 4 néons, spot d'atelier = 8 lumières.
 */
 
-const body    = createMaterial("rame.body",    { color:new Color3(0.33, 0.34, 0.35), specular:0.08, roughness:24 });
-const roof    = createMaterial("rame.roof",    { color:PALETTE.ACIER });
-const windows = createMaterial("rame.windows", { color:new Color3(0.05, 0.055, 0.06), specular:0.2, roughness:32 });
-const lit     = createMaterial("rame.lit",     { color:new Color3(0.03, 0.05, 0.08) });
-const accent  = createMaterial("rame.accent",  { color:PALETTE.BLEU_NUIT.scale(2.5) });
+const grey = paintwork("grey", "#55585c", 512); // Livrée grise des rames de réserve
+const lit  = createMaterial("rame.lit.night", { color:new Color3(0.03, 0.05, 0.08) });
 
-// Modèle caché fait d'un ou plusieurs pavés fusionnés
-function model(name:string, boxes:[w:number, h:number, d:number, x:number, y:number, z:number][], material:typeof body):Mesh {
-    const parts = boxes.map(([w, h, d, x, y, z], i) => {
-        const box = MeshBuilder.CreateBox(`${name}.${i}`, { width:w, height:h, depth:d }, scene);
-        box.position.set(x, y, z);
-        return box;
-    });
-    const mesh = Mesh.MergeMeshes(parts, true)!;
-    mesh.name       = name;
-    mesh.material   = material;
-    mesh.isVisible  = false;
-    mesh.isPickable = false;
-    addToZones(mesh, ["quai", "exterieur", "depot"]);
-    return mesh;
+// Même voiture que la 8847 (rame.ts), vitres éteintes : un modèle caché par matière
+const kit = new Kit("rame.parked", "quai");
+drawCar(kit, { livery:grey, doors:true });
+const carModels = kit.bake(false);
+// Quelques fenêtres restées allumées la nuit : on devine quelqu'un... ou personne
+const litKit = new Kit("rame.litModel", "quai");
+for (const x of [-1.77, 1.77]) litKit.box(lit, 0.02, 1.02, 1.3, x, 2.6, -2.19);
+const litModel = litKit.bake(false)[0];
+for (const model of [...carModels, litModel]) {
+    model.isVisible = false;
+    addToZones(model, ["exterieur", "depot"]);
 }
 
-const sides = [-1.81, 1.81];
-const carModels = [
-    model("rame.bodyModel",  [[3.6, 2.6, 12, 0, 2.25, 0]], body),
-    model("rame.roofModel",  [[3.2, 0.3, 11.8, 0, 3.7, 0]], roof),
-    model("rame.glassModel", sides.flatMap(x => [-4.2, -2.1, 0, 2.1].map(z => [0.04, 0.9, 1.6, x, 2.6, z] as [number, number, number, number, number, number])), windows),
-    model("rame.doorModel",  sides.map(x => [0.05, 2.1, 1.3, x, 2.05, 4.3]), accent),
-    model("rame.bandModel",  sides.map(x => [0.03, 0.18, 12, x, 1.7, 0]), accent),
-    model("rame.underModel", [[2.6, 0.45, 10.5, 0, 0.72, 0], [1.7, 0.4, 2.2, 0, 0.35, -4.2], [1.7, 0.4, 2.2, 0, 0.35, 4.2]], roof),
-];
-// Quelques fenêtres restées allumées la nuit : on devine quelqu'un… ou personne
-const litModel = model("rame.litModel", sides.map(x => [0.05, 0.9, 1.6, x * 1.004, 2.6, -2.1]), lit);
+// Motrices : la même, avec sa cabine éteinte
+const cabKit = new Kit("rame.parkedCab", "quai");
+drawCar(cabKit, { livery:grey, doors:true, cab:true });
+drawCab(cabKit, { livery:grey, pane:RAME.pane });
+const cabModels = cabKit.bake(false);
+for (const model of cabModels) {
+    model.isVisible = false;
+    addToZones(model, ["exterieur", "depot"]);
+}
 
 let carIndex = 0;
-function placeCar(position:Vector3, rotationY:number, lightOn:boolean):void {
-    const models = lightOn ? [...carModels, litModel] : carModels;
+function placeCar(position:Vector3, rotationY:number, lightOn:boolean, cab = false):void {
+    const models = [...(cab ? cabModels : carModels), ...(lightOn ? [litModel] : [])];
     for (const source of models) {
         const instance = source.createInstance(`rame.car.${carIndex}.${source.name}`);
         instance.position   = position;
@@ -87,25 +82,20 @@ function siding(name:string, from:Vector3, to:Vector3):void {
 }
 
 // Voie voisine du quai (bien visible dès le départ)
-[-4, 8.6, 21.2].forEach((z, i) => placeCar(new Vector3(-4.8, 0, z), 0, i === 1));
+[-4, 8.6, 21.2].forEach((z, i) => placeCar(new Vector3(-4.8, 0, z), i ? 0 : Math.PI, i === 1, i !== 1)); // Une cabine à chaque bout
 siding("rame.siding.quai", new Vector3(-4.8, 0, -40), new Vector3(-4.8, 0, 29));
-// Derrière le mur ouest : seuls les toits et le haut des vitres dépassent
-[-34, -21.4, -8.8].forEach((z, i) => placeCar(new Vector3(-13, 0, z), 0, i === 2));
-siding("rame.siding.west", new Vector3(-13, 0, -42), new Vector3(-13, 0, 0));
-// Faisceau de triage au-delà de la halle
-[92, 104.6, 117.2, 129.8].forEach((z, i) => placeCar(new Vector3(-20, 0, z), 0, i === 1));
+// Faisceau de triage au-delà de la gare
+[92, 104.6, 117.2, 129.8].forEach((z, i) => placeCar(new Vector3(-20, 0, z), i ? 0 : Math.PI, i === 1, i === 0 || i === 3));
 siding("rame.siding.yardA", new Vector3(-20, 0, 82), new Vector3(-20, 0, 142));
-[112, 124.6].forEach(z => placeCar(new Vector3(-12, 0, z), 0, false));
+[112, 124.6].forEach((z, i) => placeCar(new Vector3(-12, 0, z), i ? 0 : Math.PI, false, true));
 siding("rame.siding.yardB", new Vector3(-12, 0, 100), new Vector3(-12, 0, 134)); // Prolonge l'embranchement du triage
 // Rame immobilisée dans le dépôt technique
-[36, 48.6].forEach(x => placeCar(new Vector3(x, 0.04, 125.5), Math.PI / 2, false));
+[36, 48.6].forEach((x, i) => placeCar(new Vector3(x, 0.04, 125.5), Math.PI / 2, false, i === 1));
 siding("rame.siding.depot", new Vector3(30, 0.04, 125.5), new Vector3(66, 0.04, 125.5));
 
 /* ZONE ÉLARGIE : davantage de rames à l'arrêt, toutes numérotées autour du 8847 (instances, aucune lumière ajoutée) */
-// Troisième rangée derrière le mur ouest du quai, et grand faisceau de remisage au-delà de la halle
-[-30, -17.4, -4.8].forEach((z, i) => placeCar(new Vector3(-21.5, 0, z), 0, i === 0));
-siding("rame.siding.row3", new Vector3(-21.5, 0, -42), new Vector3(-21.5, 0, 6));
-[96, 108.6, 121.2, 133.8].forEach((z, i) => placeCar(new Vector3(-28, 0, z), 0, i === 2));
+// Grand faisceau de remisage au-delà de la gare (l'ouest des voies appartient au village)
+[96, 108.6, 121.2, 133.8].forEach((z, i) => placeCar(new Vector3(-28, 0, z), i ? 0 : Math.PI, i === 2, i === 0 || i === 3));
 siding("rame.siding.yardC", new Vector3(-28, 0, 86), new Vector3(-28, 0, 146));
 
 // Plaques de numéro sur les flancs : le 8847 n'est pas à sa place habituelle (toutes les autres sont en service)
@@ -124,7 +114,7 @@ function plate(text:string, sub:string, x:number, y:number, z:number, facing:num
 // Voie voisine du quai : flanc tourné vers le quai (+X) ; les rames derrière le mur ouest se lisent du train
 plate("8846", "RÉVISION", -2.97, 2.35, -4, -Math.PI / 2);
 plate("8848", "HORS SERVICE", -2.97, 2.35, 21.2, -Math.PI / 2);
-plate("8845", "À QUAI", -11.17, 2.35, -21.4, -Math.PI / 2);
+plate("8845", "À QUAI", -18.17, 2.35, 104.6, -Math.PI / 2);
 plate("8849", "REMISAGE", -26.17, 2.35, 108.6, -Math.PI / 2);
 
 // Les fenêtres allumées n'apparaissent qu'à la tombée de la nuit

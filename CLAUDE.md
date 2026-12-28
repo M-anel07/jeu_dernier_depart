@@ -247,11 +247,40 @@ Ce projet est un jeu d'exploration narratif 3D en **TypeScript (`.ts`)** sous **
 - **Cloche** : le premier E montre la procédure de départ (la voix explique), le second sonne.
 - **Assise** : le train ne part (gare et dépôt) que le voyageur assis, qui le reste tant que la rame roule. Plus de départ automatique ni de touche R.
 - **Indices** : `lettre` et `cle` en plus ; levier : billet, reçu et deux preuves parmi journal, note, valise, lettre ; la consigne n°42 demande la clé des archives.
-- **Annonces** façon gare, dont l'arrêt exceptionnel au dépôt et le terminus Saint-Aubin-les-Forges.
+- **Annonces** façon gare, dont l'arrêt exceptionnel au dépôt et le terminus (nom affiché : `TERMINUS` dans `config.ts`, jamais prononcé).
 - **Souvenirs en vraie 3D** (`flashback.ts`, `memory_sets.ts`) : décors sous la gare filmés par une seconde caméra ; ils attendent que le document soit rangé et les voix terminées.
 - **Fin** (`finale.ts`, `collapse.ts` supprimé) : plus d'effondrement ; les souvenirs sont rejoués d'affilée, puis la voiture 6 après le choc, le mémorial, le blanc et l'écran final.
 - **Accueil** : scène SVG et police d'origine (pas de pixel art), grand titre centré, bouton `Départ` en relief, signaux, bougies et fleurs au premier plan.
 - **Jamais de `git commit` ni de `git push`** (demande explicite).
+
+## 2 terdecies. Gare de montagne, départ filmé, tutoriel et plan (remplace les passages contraires ci-dessus)
+
+- **Décor** : petite gare d'un village de montagne abandonné (`village.ts`, `terrain.ts`, `nature.ts`, `station_front.ts`, `halt.ts`), chalet au bout du quai (`chalet.ts`). Plus de verrière ni de grande halle : jamais de décor de gare de grande ville. `city.ts` est supprimé.
+- **Ombre qui déambule supprimée** (`stalker.ts`), ainsi que ses apparitions furtives : `tension.ts` ne joue plus que sur le son. Toujours exactement deux jump scares (néon, silhouette du tunnel).
+- **Aucun vrai visage ni photo** : affiches, portraits et personnages sont en 3D (`faces.ts`, `posters.ts`, `people.ts`, `people_pose.ts`), raccord avec les mains du joueur. Aucun texte volant dans les souvenirs.
+- **Train 8847** : un seul dessin (`rame.ts`) pour le quai et les souvenirs ; toute retouche se fait là. Souvenirs : `memory_stage.ts`, `memory_sets.ts`, `flashback.ts`.
+- **Terminus** à l'air libre, nommé `Combe-Noire` (`TERMINUS`, `config.ts`).
+- **Accueil et départ** (`title.ts`, `wake.ts`) : accueil filmé dans la vraie scène (plus de scène SVG). `Départ` fait envoler les lettres, la caméra remonte le quai, passe derrière le voyageur et plonge vers sa nuque ; un clignement, première personne. Une touche accélère ; `prefers-reduced-motion` : simple fondu. Pas d'écran de contrôles avant la partie.
+- **Tutoriel** (`tutorial.ts`) : 7 gestes appris en jouant, Entrée pour passer.
+- **Plan** (`map.ts`) : touche **M** (lettre tapée, pas position physique) ou menu pause ; feuille choisie selon la position, prochaine étape entourée.
+- **Pause** (`hud.ts`, `settings.ts`) : Reprendre, Plan, Commandes, sensibilité, volume (gardés dans `localStorage`).
+- **Outils de modélisation** : `build_kit.ts` (classe `Kit`), `village_materials.ts`, `luggage.ts`.
+- **Voix renommées** : `pensee_chalet`, `pensee_lettre`, `annonce_embarquement`, `annonce_arrivee` (à générer avec `npm run voix`).
+- **État à jour et tâches restantes** : `SUIVI.md`. La section 5 ci-dessous décrit une version plus ancienne.
+
+## 2 quaterdecies. Cabine, heure réelle, coupure et déraillement (remplace les passages contraires ci-dessus)
+
+- **Cabine et conducteur** (`cab.ts`) : nez, vitres, conducteur de dos (`roux`). `WAGON.CAB` allonge la voiture de tête ; les arrêts et les barrages en tiennent compte. Même nez dans les souvenirs et la fin.
+- **Sièges et casiers** : numéro sur le côté de chaque siège (`createPlates`, `signage.ts`), consignes 31 à 60 toutes identiques. Rien ne désigne la 42 plus qu'une autre.
+- **Heure réelle** (`real_time.ts`) : horloges à l'heure du joueur ; la cloche les fait filer vers 23:47 ; tampon `Composté le ...` sur le billet final et l'écran de fin.
+- **Matières** (`relief.ts`) : `applyRelief()` après toute construction de décor (déjà appelé par `main.ts`, `getSet`, `getFinalSet`). Tags avec `sprayTag` (`spray.ts`), jamais de texte net sur un mur.
+- **Dépôt et tunnel** : `service.ts`. Plus aucun mur devant le train, le portail ni les archives.
+- **Personnages** : `bernard` est celle qui a prévenu, et seulement elle (bureau, atelier, mur de photos). Dans la voiture, c'est le contrôleur (`guard`).
+- **Coupure** (`blackout.ts`) : une fois, à la première étape ; elle coupe l'annonce en cours (`cutVoices`). Repli dans le tunnel si un document était en main.
+- **Fin** (`finale.ts`, `finale_sets.ts`) : plans `ride`, `derail`, `fall`, `face`, sans fondu ni phrase. Voix `fin_jamais`, `fin_partir`, `fin_descendu` traitées par `playHorror` (`samples.ts`). Écran final : `jamais.`, tampon, `Train 8847. En partance.`.
+- **Annonce d'accueil** : `annonce_accueil` (« à destination de Combe-Noire »), à régénérer si `TERMINUS` change.
+- **Messages de blocage** : « Il doit me manquer quelque chose », sans dire quoi.
+- **Performance** : ne jamais changer l'exposition, le contraste ou la chaîne d'effets en jeu sans `quietly()` (`base.ts`) : sinon l'image se fige 0,6 s à chaque réglage.
 
 ## 5. État du projet, décisions prises et tâches restantes
 

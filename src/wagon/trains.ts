@@ -1,9 +1,11 @@
 // src/wagon/trains.ts
 import { Color3, Curve3, Mesh, MeshBuilder, Path3D, TransformNode, Vector3, type StandardMaterial } from "@babylonjs/core";
 import { scene } from "./base.ts";
+import { Kit } from "./build_kit.ts";
+import { drawCab, HEADLAMP } from "./cab.ts";
 import { PALETTE, RAILS, WAGON } from "./config.ts";
 import { createMaterial, MATERIALS } from "./materials.ts";
-import { createSign } from "./signage.ts";
+import { drawCar, drawPlates, RAME } from "./rame.ts";
 import { hooksRenderLoop } from "./controls/refresh.ts";
 import { train } from "./game/wagon_onRails.ts";
 import { RAIL_SHAPE } from "./rails.ts";
@@ -13,16 +15,12 @@ import { addToZones, type ZoneName } from "./zones.ts";
 /*
     PLUS DE TRAINS :
     1. la VOITURE 5, attelée derrière la voiture 6 : elle suit le même tracé, avec ses propres bogies ;
-    2. un VIADUC COURBE à l'ouest du quai, avec sa voie extrudée, sur lequel passent des rames
-       éclairées (deux sens de circulation, à intervalles réguliers) ;
+    2. un VIADUC COURBE de pierre au fond du village, avec sa voie extrudée, sur lequel passent encore
+       des rames éclairées (deux sens de circulation, à intervalles réguliers) ;
     3. des VOIES DE SERVICE COURBES au sol, pour que la gare ne soit pas faite que de lignes droites.
 */
 
-const body   = createMaterial("trains.body",   { color:new Color3(0.2, 0.25, 0.37), specular:0.3 });
 const dark   = createMaterial("trains.dark",   { color:PALETTE.ACIER });
-const band   = createMaterial("trains.band",   { color:PALETTE.AMBRE, emissive:PALETTE.AMBRE.scale(0.2) });
-const window_ = createMaterial("trains.window", { color:Color3.Black(), emissive:new Color3(0.85, 0.66, 0.3) });
-const blind  = createMaterial("trains.blind",  { color:new Color3(0.05, 0.06, 0.08), specular:0.3 });
 const deck   = createMaterial("trains.deck",   { color:new Color3(0.28, 0.3, 0.34) });
 
 type Part = [w:number, h:number, d:number, x:number, y:number, z:number];
@@ -41,17 +39,14 @@ function model(name:string, parts:Part[], material:StandardMaterial, zones:ZoneN
     addToZones(mesh, zones);
     return mesh;
 }
-const SIDES = [-1.81, 1.81];
-const windowsAt = (zs:number[]):Part[] => SIDES.flatMap(x => zs.map(z => [0.04, 0.8, 1.3, x, 2.6, z] as Part));
-function carModels(prefix:string, zones:ZoneName[]):Mesh[] {
-    return [
-        model(`${prefix}.body`,  [[3.6, 2.6, 12, 0, 2.25, 0]], body, zones),
-        model(`${prefix}.roof`,  [[3.2, 0.3, 11.8, 0, 3.7, 0]], dark, zones),
-        model(`${prefix}.band`,  SIDES.map(x => [0.03, 0.18, 12, x, 1.7, 0] as Part), band, zones),
-        model(`${prefix}.lit`,   windowsAt([-4.4, -1.6, 1.2, 4]), window_, zones),
-        model(`${prefix}.blind`, windowsAt([-3, -0.2, 2.6]), blind, zones),
-        model(`${prefix}.under`, [[2.6, 0.45, 10.5, 0, 0.72, 0], [1.7, 0.4, 2.2, 0, 0.35, -4.2], [1.7, 0.4, 2.2, 0, 0.35, 4.2]], dark, zones),
-    ];
+// Voiture fermée, dessinée par rame.ts comme la voiture 6 : un modèle caché par matière
+function carModels(prefix:string, zone:ZoneName, cab = false):Mesh[] {
+    const kit = new Kit(prefix, zone);
+    drawCar(kit, { doors:true, cab, lit:(side, i) => (i + (side > 0 ? 1 : 0)) % 3 !== 1 });
+    if( cab ) { drawCab(kit, { pane:RAME.pane }); for (const s of [-1, 1]) kit.cylinder(MATERIALS.neonTube, 0.2, 0.2, 0.02, s * HEADLAMP.x, HEADLAMP.y, HEADLAMP.z + 0.01, 20, Math.PI / 2); } // Motrice, phares allumés
+    const meshes = kit.bake(false);
+    for (const mesh of meshes) mesh.isVisible = false;
+    return meshes;
 }
 function assemble(name:string, models:Mesh[]):TransformNode {
     const root = new TransformNode(name, scene);
@@ -64,22 +59,16 @@ function assemble(name:string, models:Mesh[]):TransformNode {
 }
 
 /* 1. VOITURE 5 : attelée derrière la voiture 6 */
-const car5Models = carModels("trains.car5", ["wagon"]);
+const car5Models = carModels("trains.car5", "wagon");
 const car5 = assemble("trains.car5", car5Models);
 const gangway = model("trains.gangway", [[1.8, 2.4, 0.7, 0, 2.3, -6.3]], dark, ["wagon"]).createInstance("trains.gangway.i");
 gangway.isPickable = false;
-const plate = (x:number, yaw:number) => {
-    const sign = createSign(`trains.car5.plate.${x}`, {
-        width:1.4, height:0.4, emissive:true, glow:0.8, background:"#0F172A", border:"#F8FAFC",
-        lines:[{ text:"VOITURE 5", size:0.55, weight:700, align:"center" }],
-    });
-    sign.parent     = car5;
-    sign.position.set(x, 1.45, 0);
-    sign.rotation.y = yaw;
-    sign.isPickable = false;
-};
-plate(1.83, -Math.PI / 2);
-plate(-1.83, Math.PI / 2);
+drawPlates(car5, "wagon", { car:"VOITURE 5", interior:false });
+// Feux de fin de convoi : deux disques rouges à l'arrière de la rame
+const tail = createMaterial("trains.tail", { color:Color3.Black(), emissive:new Color3(1.5, 0.12, 0.08) });
+const tailKit = new Kit("trains.tail", "wagon", car5);
+for (const x of [-1.1, 1.1]) tailKit.cylinder(tail, 0.17, 0.17, 0.02, x, 1.45, -WAGON.LENGTH / 2 - 0.05, 20, Math.PI / 2);
+tailKit.bake(false);
 let gangwayParent = false;
 const SPACING = WAGON.LENGTH + 0.7; // Entraxe des deux voitures
 function placeCar5():void {
@@ -105,8 +94,8 @@ hooksRenderLoop.set("trains.car5", () => {
 
 /* 2. VIADUC COURBE et rames qui passent */
 const viaductPoints = [
-    new Vector3(-11, 3.4, -90), new Vector3(-11, 3.5, -45), new Vector3(-10, 4, -8),
-    new Vector3(-14, 4.6, 22), new Vector3(-27, 5, 42), new Vector3(-37, 5.2, 72), new Vector3(-37, 5.2, 160),
+    new Vector3(-120, 17, -112), new Vector3(-88, 16.5, -66), new Vector3(-72, 16, -28),
+    new Vector3(-70, 15.5, 10), new Vector3(-78, 15.5, 46), new Vector3(-100, 16, 84), new Vector3(-138, 17, 118),
 ];
 const curve  = Curve3.CreateCatmullRomSpline(viaductPoints, 20, false).getPoints();
 const path3d = new Path3D(curve);
@@ -130,15 +119,16 @@ const pier = model("trains.viaduct.pier", [[2.4, 1, 1.1, 0, 0.5, 0]], deck, ["ex
 for (let d = 6, i = 0; d < LENGTH; d += 11, i++) {
     const p = at(d);
     const copy = pier.createInstance(`trains.viaduct.pier.${i}`);
-    copy.position.set(p.x, 0, p.z);
-    copy.scaling.y  = p.y - 0.45;
+    copy.position.set(p.x, -4, p.z);
+    copy.rotation.y = Math.atan2(at(d + 1).x - p.x, at(d + 1).z - p.z); // Pile en travers de la voie
+    copy.scaling.y  = p.y + 3.55;
     copy.isPickable = false;
 }
 
-const passingModels = carModels("trains.passing", ["exterieur"]);
+const passingModels = carModels("trains.passing", "exterieur"), leadModels = carModels("trains.lead", "exterieur", true);
 interface Convoy { cars:TransformNode[]; head:number; direction:1 | -1; speed:number; pause:number }
 const convoys:Convoy[] = ([[1, 14, 40], [-1, 11, LENGTH + 30]] as const).map(([direction, speed, head], n) => ({
-    cars     :Array.from({ length:3 }, (_, i) => assemble(`trains.convoy.${n}.${i}`, passingModels)),
+    cars     :Array.from({ length:3 }, (_, i) => assemble(`trains.convoy.${n}.${i}`, i ? passingModels : leadModels)),
     head, direction, speed, pause:n * 9,
 }));
 hooksRenderLoop.set("trains.passing", (dt:number) => {
@@ -155,6 +145,7 @@ hooksRenderLoop.set("trains.passing", (dt:number) => {
             const a = at(d - 4), b = at(d + 4);
             const dir = b.subtract(a).normalize();
             car.position.copyFrom(a.addInPlace(b).scaleInPlace(0.5));
+            if( convoy.direction < 0 ) dir.scaleInPlace(-1); // La cabine est toujours en tête
             car.rotation.set(-Math.asin(dir.y), Math.atan2(dir.x, dir.z), 0);
         });
     }
@@ -163,8 +154,6 @@ hooksRenderLoop.set("trains.passing", (dt:number) => {
 /* 3. VOIES DE SERVICE COURBES au sol */
 [
     [new Vector3(-4.8, 0, 29), new Vector3(-6, 0, 44), new Vector3(-6.6, 0, 60), new Vector3(-6.6, 0, 78)],
-    [new Vector3(-20, 0, 40), new Vector3(-20, 0, 62), new Vector3(-20, 0, 82)],
-    [new Vector3(-13, 0, 0), new Vector3(-14, 0, 24), new Vector3(-19, 0, 40), new Vector3(-28, 0, 60), new Vector3(-28, 0, 86)],
     [new Vector3(0, 0, 90), new Vector3(-3, 0, 104), new Vector3(-9, 0, 118), new Vector3(-12, 0, 134)],
 ].forEach((points, n) => {
     const line = Curve3.CreateCatmullRomSpline(points, 14, false).getPoints();

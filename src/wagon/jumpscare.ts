@@ -49,7 +49,8 @@ let neonTime = -1, figureTime = -1;   // Chronomètres des effets (−1 = inacti
 /* DÉCLENCHEMENTS */
 // Le voyageur, à pied et avant le départ, vient de passer sous le néon du bout du quai
 function walkingToTrain():boolean {
-    return !playerOnBoard && train.state === "idle" && playerRoot.getAbsolutePosition().z > NEON_Z;
+    return !playerOnBoard && train.state === "idle" && playerRoot.getAbsolutePosition().z > NEON_Z
+        && playerRoot.getAbsolutePosition().x > 2; // Sur le quai, pas dans le village
 }
 
 // Place la silhouette juste derrière la paroi que le joueur regarde : on prolonge son regard

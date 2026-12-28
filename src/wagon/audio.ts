@@ -1,5 +1,6 @@
 // src/wagon/audio.ts
-import { isPlaying } from "./controls/mouse.ts";
+import { isDeparting, isPlaying } from "./controls/mouse.ts";
+import { onSettings, settings } from "./settings.ts";
 /*
     Ambiances et bruitages SYNTHÉTISÉS avec la Web Audio API. Les bruitages de la cloche, de la porte
     du train, du levier et du sac restent entièrement procéduraux. Les fichiers de voix et d'ambiance
@@ -70,13 +71,16 @@ function toneLoop(type:OscillatorType, frequencies:number[], lowpass:number):Loo
     return { gain };
 }
 
+const LEVEL = 0.7; // Niveau général ; le réglage du joueur le multiplie (settings.ts)
+onSettings.push(() => { if( context ) master.gain.setTargetAtTime(LEVEL * settings.volume, context.currentTime, 0.05); });
+
 function init():void {
     context = new AudioContext();
     // Compresseur en sortie : les bruits soudains restent secs mais ne saturent jamais
     const compressor = context.createDynamicsCompressor();
     compressor.connect(context.destination);
     master = context.createGain();
-    master.gain.value = 0.7;
+    master.gain.value = LEVEL * settings.volume;
     master.connect(compressor);
     // 2 secondes de bruit blanc, réutilisées par tous les effets
     noiseBuffer = context.createBuffer(1, context.sampleRate * 2, context.sampleRate);
@@ -93,20 +97,24 @@ function init():void {
 
 // Premier geste : création ; pause (souris libérée) : suspension
 document.addEventListener("pointerlockchange", () => {
-    if( isPlaying() ) { // Le son continue si la souris est perdue pendant un jump scare
+    if( isPlaying() || isDeparting() ) { // Le son continue si la souris est perdue pendant un jump scare
         if( !context ) init();
         context!.resume().catch(() => {});
     } else context?.suspend().catch(() => {});
 });
 
+/* SILENCE : la fin coupe les fonds sonores (1 = normal, 0 = plus rien) */
+let hush = 1;
+export function hushAmbience(level:number):void { hush = level; }
+
 // Mélange des ambiances de nuit selon le courant électrique et le vent
 export function setAmbience(power:number, gust:number):void {
     if( !context ) return;
-    air.gain.gain.value   = 0.008;
-    wind.gain.gain.value  = 0.025 + 0.16 * gust;
+    air.gain.gain.value   = 0.008 * hush;
+    wind.gain.gain.value  = (0.025 + 0.16 * gust) * hush;
     wind.filter!.frequency.value = 320 + 480 * gust; // La rafale « siffle » plus aigu
-    drone.gain.gain.value = 0.07;
-    buzz.gain.gain.value  = 0.006 * power;
+    drone.gain.gain.value = 0.07 * hush;
+    buzz.gain.gain.value  = 0.006 * power * hush;
 }
 
 // Roulement du train : 0 = arrêt, 1 = pleine vitesse
@@ -269,6 +277,37 @@ export function playBreath(volume:number):void {
         source.stop(at + length);
     }
 }
+// Freins qui hurlent sans jamais mordre : stridences désaccordées qui montent pendant `seconds`
+export function playBrakeScream(seconds:number, volume = 1):void {
+    for (const [f, v] of [[1480, 0.075], [1555, 0.06], [2310, 0.045], [3120, 0.03]]) {
+        tone("sawtooth", f, f * 1.18, v * volume, seconds * 1.5);
+        tone("sawtooth", f * 1.01, f * 0.93, v * 0.6 * volume, seconds * 1.4, seconds * 0.2);
+    }
+    for (let t = 0; t < seconds; t += 0.11) burst("highpass", 2600 + Math.random() * 2600, 0.13 * volume, 0.16, t);
+    for (let t = 0; t < seconds; t += 0.19) burst("lowpass", 160, 0.4 * volume, 0.2, t + Math.random() * 0.05); // Les roues sautent
+}
+// La caisse défonce la pierre : coups sourds, tôle qui plie, gravats
+export function playCrash(volume = 1):void {
+    tone("sine", 95, 22, 1 * volume, 1.6);
+    tone("square", 70, 28, 0.35 * volume, 0.7);
+    for (let i = 0; i < 9; i++) burst(i % 2 ? "bandpass" : "lowpass", 180 + Math.random() * 1500, (1 - i * 0.08) * volume, 0.5, i * 0.07 + Math.random() * 0.03);
+    for (const f of [143, 311, 487, 903, 1720]) tone("triangle", f, f * 0.8, 0.2 * volume, 1.8, Math.random() * 0.12);
+    for (let i = 0; i < 16; i++) burst("bandpass", 700 + Math.random() * 3200, 0.2 * volume, 0.09, 0.4 + Math.random() * 1.6);
+}
+// La chute : l'air siffle de plus en plus aigu
+export function playFall(seconds:number):void {
+    tone("sine", 190, 720, 0.12, seconds * 1.3);
+    burst("bandpass", 900, 0.5, seconds * 1.6);
+    burst("bandpass", 1900, 0.3, seconds * 1.6, 0.2);
+}
+// Jingle de gare détraqué : les mêmes notes, trop lentes, qui s'affaissent
+export function playWarpedChime():void {
+    [587, 740, 659, 880].forEach((f, i) => {
+        tone("sine", f * 0.62, f * (0.5 - i * 0.05), 0.16, 1.1 + i * 0.35, i * 0.36);
+        tone("sawtooth", f * 0.31, f * 0.22, 0.05, 1.4, i * 0.36);
+    });
+}
+
 // L'ombre est là : note grave qui monte, doublée d'un triton dissonant
 export function playPresence():void {
     tone("sawtooth", 38, 74, 0.12, 2.4);

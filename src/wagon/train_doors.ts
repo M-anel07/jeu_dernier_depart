@@ -5,6 +5,7 @@ import { WAGON } from "./config.ts";
 import { hooksRenderLoop } from "./controls/refresh.ts";
 import { train } from "./game/wagon_onRails.ts";
 import { createMaterial } from "./materials.ts";
+import { RAME } from "./rame.ts";
 import { wagonRoot } from "./wagon.ts";
 import { addToZones } from "./zones.ts";
 import { playGate } from "./audio.ts";
@@ -19,8 +20,8 @@ const { HALF_WIDTH, DOOR_Z, DOOR_HALF, FLOOR_Y, LENGTH } = WAGON;
 const HEIGHT = 2.24;                 // Hauteur d'un vantail
 const SLIDE  = DOOR_HALF * 2 + 0.04; // Course d'ouverture, vers l'avant
 
-const paint = createMaterial("doors.paint", { color:new Color3(0.16, 0.2, 0.32), emissive:new Color3(0.02, 0.025, 0.045), specular:0.35 });
-const glass = createMaterial("doors.glass", { color:new Color3(0.3, 0.42, 0.52), emissive:new Color3(0.05, 0.08, 0.11), alpha:0.35, twoSided:true });
+const paint = RAME.door; // La peinture des portes de toute la rame
+const glass = createMaterial("doors.glass", { color:new Color3(0.05, 0.07, 0.09), alpha:0.16, specular:0.06, roughness:128, twoSided:true });
 const lampMaterial = createMaterial("doors.lamp", { color:Color3.Black() });
 const LOCKED = new Color3(0.9, 0.08, 0.05), FREE = new Color3(0.1, 0.9, 0.35);
 lampMaterial.emissiveColor.copyFrom(LOCKED); // Voyant rouge : verrouillé

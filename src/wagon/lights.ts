@@ -2,6 +2,7 @@
 import { Color3, type InstancedMesh, Mesh, MeshBuilder, PointLight, ShadowGenerator, SpotLight, StandardMaterial, Vector3 } from "@babylonjs/core";
 import { scene } from "./base.ts";
 import { LIGHTS, PALETTE, STATION } from "./config.ts";
+import { HEADLAMP } from "./cab.ts";
 import { MATERIALS } from "./materials.ts";
 import { hooksRenderLoop } from "./controls/refresh.ts";
 import { wagonRoot } from "./wagon.ts";
@@ -17,8 +18,8 @@ import { wavering } from "./wavering.ts";
       (3) Balise rouge d'urgence - PointLight à pulsation sinusoïdale
       (4) Spot d'atelier       - SpotLight chaude dans le dépôt technique
       (5) Veilleuse ambrée     - PointLight de la salle des consignes (arrivée)
-      + un éclairage général doux sous la voûte de la halle.
-    L'installation est à l'abandon : un néon est affaibli, et la halle, l'atelier et la salle des
+      + un lampadaire dans la cour du chalet.
+    L'installation est à l'abandon : un néon est affaibli, et le lampadaire, l'atelier et la salle des
     consignes vacillent de temps en temps (jamais si le système demande de réduire les animations).
 
     Chaque lumière locale est limitée à sa zone avec restrictLightToZones (voir zones.ts) :
@@ -92,7 +93,7 @@ NEON.Z_LIST.forEach((z, i) => {
     light.specular  = NEON.COLOR.scale(0.4);
     light.intensity = NEON.INTENSITY;
     light.range     = NEON.RANGE;
-    // Zone : le quai (+ la halle pour le néon placé à son entrée). « true » : les néons éclairent
+    // Zone : le quai (+ la cour pour le néon placé à son entrée). « true » : les néons éclairent
     // aussi les objets rangés nulle part (wagon, levier…), qui démarrent la partie sur le quai.
     restrictLightToZones(light, i === NEON.HALL_INDEX ? ["quai", "hall"] : ["quai"], true);
     neonLights.push(light);
@@ -132,14 +133,14 @@ hooksRenderLoop.set("lights.neonFlicker", (dt:number) => {
 });
 
 /* ========================================================================== */
-/* ÉCLAIRAGE GÉNÉRAL DE LA HALLE                                               */
+/* LAMPADAIRE DE LA COUR (son mât : chalet.ts)                                 */
 /* ========================================================================== */
-// Grosse suspension industrielle sous la voûte
-const hallShade = MeshBuilder.CreateCylinder("hall.lamp.shade", { diameterTop:0.3, diameterBottom:1.4, height:0.6, tessellation:20 }, scene);
-hallShade.position = HALL.POSITION.add(new Vector3(0, 0.45, 0));
+// Abat-jour de tôle émaillée
+const hallShade = MeshBuilder.CreateCylinder("hall.lamp.shade", { diameterTop:0.14, diameterBottom:0.8, height:0.3, tessellation:20 }, scene);
+hallShade.position = HALL.POSITION.add(new Vector3(0, 0.24, 0));
 hallShade.material = MATERIALS.steelPlain;
-const hallBulb = MeshBuilder.CreateDisc("hall.lamp.bulb", { radius:0.6, tessellation:20 }, scene);
-hallBulb.position   = HALL.POSITION.add(new Vector3(0, 0.14, 0));
+const hallBulb = MeshBuilder.CreateDisc("hall.lamp.bulb", { radius:0.3, tessellation:20 }, scene);
+hallBulb.position   = HALL.POSITION.add(new Vector3(0, 0.08, 0));
 hallBulb.rotation.x = -Math.PI / 2; // Le disque regarde vers le bas
 hallBulb.material   = MATERIALS.neonTube;
 export const hallLight = new PointLight("hall.light", HALL.POSITION.clone(), scene);
@@ -166,7 +167,7 @@ headlight.range     = HEADLIGHTS.RANGE;
 for (const side of [-1, 1]) {
     const lens = MeshBuilder.CreateDisc(`train.headlight.lens.${side}`, { radius:0.07, tessellation:16 }, scene);
     lens.parent   = wagonRoot;
-    lens.position = HEADLIGHTS.OFFSET.add(new Vector3(side * 1.1, 0, 0));
+    lens.position = HEADLIGHTS.OFFSET.add(new Vector3(side * HEADLAMP.x, 0, 0));
     lens.rotation.y = Math.PI;  // Le disque regarde vers l'avant (+Z)
     lens.material = MATERIALS.neonTube;
 }
@@ -183,7 +184,7 @@ headlightShadows.normalBias = 0.02;
 /* ========================================================================== */
 /* (3) BALISE ROUGE D'URGENCE                                                  */
 /* ========================================================================== */
-// Socle + dôme rouge émissif, au-dessus du passage nord de la halle
+// Socle + dôme rouge émissif, en haut du portique
 const beaconBase = MeshBuilder.CreateCylinder("beacon.base", { diameter:0.3, height:0.12, tessellation:16 }, scene);
 beaconBase.position = BEACON.POSITION.add(new Vector3(0, -0.12, 0));
 beaconBase.material = MATERIALS.steelPlain;
@@ -198,7 +199,7 @@ beaconLight.diffuse  = BEACON.COLOR;
 beaconLight.specular = BEACON.COLOR;
 beaconLight.range    = BEACON.RANGE;
 addToZones(beaconBase, ["hall"]);
-restrictLightToZones(beaconLight, ["hall"]); // Elle surplombe le passage nord de la halle
+restrictLightToZones(beaconLight, ["hall"]); // Elle surplombe la sortie nord de la gare
 /* Pulsation : sin² donne une montée/descente douce, toujours positive.
    pulse = sin²(π · f · t) varie entre 0 et 1, f fois par seconde.
    On garde un plancher de 8 % pour que la balise ne s'éteigne jamais complètement. */
@@ -270,7 +271,7 @@ const glowing = [MATERIALS.neonTube, MATERIALS.amberLamp, MATERIALS.exitGreen]
     .map(material => ({ material, base:material.emissiveColor.clone() }));
 
 // Un vacillement indépendant par installation fatiguée
-const tiredNeon = wavering(1.5, 4), hallPower = wavering(5, 11, 0.65) /* creux léger : la halle reste lisible */, workshopPower = wavering(3, 8), arrivalPower = wavering(2, 6);
+const tiredNeon = wavering(1.5, 4), hallPower = wavering(5, 11, 0.65) /* creux léger : la cour reste lisible */, workshopPower = wavering(3, 8), arrivalPower = wavering(2, 6);
 
 hooksRenderLoop.set("lights.mood", (dt:number) => {
     const { power } = mood;

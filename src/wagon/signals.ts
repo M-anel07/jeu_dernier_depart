@@ -2,7 +2,7 @@
 import { Mesh, MeshBuilder, Vector3 } from "@babylonjs/core";
 import { scene } from "./base.ts";
 import { PALETTE, STATION } from "./config.ts";
-import { MATERIALS } from "./materials.ts";
+import { VM } from "./village_materials.ts";
 import { createSign } from "./signage.ts";
 import { addToZones } from "./zones.ts";
 
@@ -28,7 +28,7 @@ const mast = Mesh.MergeMeshes([
     part("signals.mast.insulator", [0.16, 0.12, 0.16], new Vector3(0.3, 5.45, 0)),
 ], true)!;
 mast.name       = "signals.mast";
-mast.material   = MATERIALS.steelPlain;
+mast.material   = VM.mast;
 mast.isVisible  = false;
 mast.isPickable = false;
 addToZones(mast, ["quai", "exterieur"]);
@@ -36,10 +36,10 @@ addToZones(mast, ["quai", "exterieur"]);
     const instance = mast.createInstance(`signals.mast.${i}`);
     instance.position.set(MAST_X, 0, z);
 });
-// Fil de contact : un tube fin tendu d'un poteau à l'autre (interrompu dans la halle)
-for (const [from, to] of [[-40, 30], [82, 106]]) {
+// Fil de contact : un tube fin tendu d'un poteau à l'autre (continu, sous le portique, jusqu'au dépôt)
+for (const [from, to] of [[-40, 106]]) {
     const wire = MeshBuilder.CreateTube(`signals.wire.${from}`, { path:[new Vector3(0, WIRE_Y, from), new Vector3(0, WIRE_Y, to)], radius:0.018, tessellation:6 }, scene);
-    wire.material   = MATERIALS.steelPlain;
+    wire.material   = VM.iron;
     wire.isPickable = false;
     addToZones(wire, ["quai", "exterieur"]);
 }
@@ -106,7 +106,7 @@ hang(cutPower, MAST_X, 3.9, 101.89);
 // Sur le mur du fond du quai, tournés vers la voie
 for (const z of [-38, -3, 11]) hang(warning, STATION.PLATFORM.BACK_X - 0.04, H + 2.9, z, Math.PI / 2);
 
-/* AVIS DE FERMETURE DE 2024 : au milieu du quai, découvert en marchant vers la halle */
+/* AVIS DE FERMETURE DE 2024 : au milieu du quai, découvert en marchant vers le chalet */
 const notice = createSign("signals.closure", {
     width:1.9, height:1.2, emissive:true, glow:0.65, background:"#d9d4c3", border:"#b91c1c",
     lines:[
@@ -115,7 +115,7 @@ const notice = createSign("signals.closure", {
         { text:"Rame 8847 accidentée. Aucun départ.",   size:0.1,  color:"#111827", align:"center" },
     ],
 });
-notice.position.set(STATION.PLATFORM.BACK_X - 0.05, H + 1.6, 11);
+notice.position.set(STATION.PLATFORM.BACK_X - 0.05, H + 1.6, 10.65); // Entre l'affiche et l'arche de la porte
 notice.rotation.y = Math.PI / 2;
 notice.rotation.z = 0.035; // Collé de travers
 notice.isPickable = false;

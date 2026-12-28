@@ -34,7 +34,7 @@ export const train = {
     distance: WAGON.START_DISTANCE, // Position du centre de la voiture (m)
     speed   : 0,                    // m/s
 };
-const END_DISTANCE = TRACK_LENGTH - WAGON.LENGTH / 2 - 0.5; // Le nez s'arrête avant le butoir
+const END_DISTANCE = TRACK_LENGTH - WAGON.LENGTH / 2 - WAGON.CAB - 0.7; // Le nez s'arrête avant le butoir
 const HALT_DISTANCE = findTrackT(p => p.x >= HALT.TRACK_X) * TRACK_LENGTH;
 const JOINT = 9; // Un joint de rail tous les 9 m (bruit « ta-tac »)
 

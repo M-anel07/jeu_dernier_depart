@@ -15,6 +15,9 @@ const engine = new Engine(canvas, true, { stencil: true, preserveDrawingBuffer: 
 
 /* SCÈNE */
 export const scene = new Scene(engine);
+// Pendant la construction, chaque réglage (brouillard, lumière...) ferait revérifier tous les matériaux de
+// tous les meshes : on suspend ce mécanisme, et main.ts le rétablit une fois la gare entière créée.
+scene.blockMaterialDirtyMechanism = true;
 // Collisions : utilisées par le déplacement du joueur (moveWithCollisions) contre les murs et le quai
 scene.collisionsEnabled = true;
 // Le matériau par défaut (meshes sans matériau) doit lui aussi recevoir toutes les lumières de la gare,
@@ -64,3 +67,12 @@ engine.runRenderLoop(() => {
 // ce qui couvre aussi le redimensionnement de la fenêtre et le passage en plein écran.
 if( canvas ) new ResizeObserver(() => engine.resize()).observe(canvas);
 else window.addEventListener("resize", () => engine.resize());
+
+/** RÉGLAGES D'IMAGE SANS GEL. Changer l'exposition, le contraste ou la chaîne d'effets prévient chaque matière, et
+    chaque matière relit TOUS les objets de la gare (454 x 3 900) : près d'une seconde figée par réglage. Ce
+    mécanisme de Babylon est suspendu le temps du changement ; l'effet d'image, lui, est bien mis à jour. */
+export function quietly<T>(change:() => T):T {
+    const world = scene as unknown as { _blockMaterialDirtyMechanism:boolean }, already = world._blockMaterialDirtyMechanism;
+    world._blockMaterialDirtyMechanism = true;
+    try { return change(); } finally { world._blockMaterialDirtyMechanism = already; }
+}

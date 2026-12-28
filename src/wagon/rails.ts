@@ -3,6 +3,7 @@ import { Curve3, Mesh, MeshBuilder, Vector3 } from "@babylonjs/core";
 import { scene } from "./base.ts";
 import { DEBUG, RAILS, TRACK_PATH } from "./config.ts";
 import { MATERIALS } from "./materials.ts";
+import { VM } from "./village_materials.ts";
 import { findTrackT, lateralOf, TRACK_LENGTH, TRACK_POINTS, trackPoint, trackTangent } from "./track.ts";
 
 /*
@@ -37,7 +38,7 @@ for (const side of [-1, 1]) {
         return point.add(lateralOf(tangent).scale(side * GAUGE));
     });
     const rail = MeshBuilder.ExtrudeShape(`rails.rail.${side}`, { shape:RAIL_SHAPE, path, cap:Mesh.CAP_ALL }, scene);
-    rail.material   = MATERIALS.steelPlain;
+    rail.material   = VM.rail;
     rail.isPickable = false;
 }
 
@@ -80,7 +81,7 @@ function branch(name:string, end:Vector3, endDirection:Vector3, startT:number, s
     for (const s of [-1, 1]) {
         const path = points.map((point, i) => point.add(lateralOf(tangentAt(i)).scale(s * GAUGE)));
         const rail = MeshBuilder.ExtrudeShape(`${name}.rail.${s}`, { shape:RAIL_SHAPE, path, cap:Mesh.CAP_ALL }, scene);
-        rail.material   = MATERIALS.steelPlain;
+        rail.material   = VM.rail;
         rail.isPickable = false;
     }
     // Traverses, à partir du moment où la voie s'est écartée de la voie principale
@@ -103,7 +104,7 @@ function branch(name:string, end:Vector3, endDirection:Vector3, startT:number, s
     stop.rotation.y = Math.atan2(endDirection.x, endDirection.z);
 }
 
-const tNorth = findTrackT(p => p.z >= 80); // Sortie de la halle
+const tNorth = findTrackT(p => p.z >= 80); // Sortie de la gare
 const tDepot = findTrackT(p => p.x >= 50); // Intérieur du dépôt
 branch("rails.branch.dead",  new Vector3(0, 0, 140),       new Vector3(0, 0, 1), tNorth, 1);  // Voie en impasse
 branch("rails.branch.yard",  new Vector3(-12, 0, 100),     new Vector3(0, 0, 1), tNorth, -1); // Vers le triage

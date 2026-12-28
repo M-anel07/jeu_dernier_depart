@@ -4,8 +4,8 @@ import { scene } from "./base.ts";
 
 /*
     Silhouette humaine : un plan vertical qui pivote vers la caméra (billboard), découpé par
-    une texture d'opacité dessinée dans un canvas. Utilisée pour les ombres passantes et pour
-    l'apparition du tunnel. La silhouette est masquée à sa création.
+    une texture d'opacité dessinée dans un canvas. Utilisée uniquement pour
+    l'apparition du tunnel (jumpscare.ts). La silhouette est masquée à sa création.
 */
 
 const texture = new DynamicTexture("silhouette.texture", { width:128, height:256 }, scene, true);

@@ -2,8 +2,9 @@
 import { Color3, Mesh, MeshBuilder, StandardMaterial, type TransformNode } from "@babylonjs/core";
 import { scene } from "./base.ts";
 import { PALETTE, STATION, WAGON } from "./config.ts";
-import { createMaterial, MATERIALS, seededRandom } from "./materials.ts";
+import { createMaterial, MATERIALS } from "./materials.ts";
 import { createSign } from "./signage.ts";
+import { garment, sheetOfPaper, suitcase } from "./luggage.ts";
 import { hooksRenderLoop } from "./controls/refresh.ts";
 import { mood } from "./night.ts";
 import { wavering } from "./wavering.ts";
@@ -24,7 +25,7 @@ import { wagonRoot } from "./wagon.ts";
     Rien n'est resté à sa place : bancs décalés, mât penché, barrière et fût couchés, néon
     décroché. Les objets couchés ou posés au sol ne bloquent jamais la marche.
 
-    Ce fichier contient aussi l'élément lointain : la verrière brisée et le panneau géant.
+    Ce fichier contient aussi l'élément lointain : le panneau rouge du portique.
 */
 
 const H = STATION.PLATFORM.HEIGHT;
@@ -34,7 +35,6 @@ const AY = STATION.ARRIVAL.FLOOR_Y;
 const wood    = createMaterial("deco.wood",    { color:new Color3(0.34, 0.22, 0.12) });
 const green   = createMaterial("deco.green",   { color:new Color3(0.07, 0.2, 0.12), specular:0.2 });
 const bag     = createMaterial("deco.bag",     { color:new Color3(0.55, 0.75, 0.6), alpha:0.4, specular:0.5 });
-const leather = createMaterial("deco.leather", { color:new Color3(0.22, 0.09, 0.06), specular:0.2 });
 const galva   = createMaterial("deco.galva",   { color:new Color3(0.5, 0.53, 0.56), specular:0.5, roughness:64 });
 const locker  = createMaterial("deco.locker",  { color:PALETTE.BLEU_NUIT.scale(2.6), specular:0.3 });
 const drum    = createMaterial("deco.drum",    { color:new Color3(0.38, 0.16, 0.06), specular:0.3 });
@@ -121,9 +121,7 @@ prepare(sack, bag, ["quai"], false);
 [[-21, 0], [9, 0.22], [28, -0.16]].forEach(([z, tilt]) => place([binFrame, sack], 9.8, H, z, 0, 0, tilt)); // Deux penchent
 
 /* M4 - VALISES ABANDONNÉES dans le hall */
-export const suitcaseModel = model("deco.suitcase", [
-    [0.75, 0.52, 0.27, 0, 0.27, 0], [0.04, 0.12, 0.04, -0.12, 0.58, 0], [0.04, 0.12, 0.04, 0.12, 0.58, 0], [0.28, 0.04, 0.05, 0, 0.65, 0],
-], leather, ["hall"]);
+export const suitcaseModel = prepare(suitcase("deco.suitcase", "#6a3524"), null, ["hall"], true);
 place([suitcaseModel], 7.2, H, 47, 0.4);
 place([suitcaseModel], 13, H + 0.14, 54, 2.1, Math.PI / 2, 0, false); // Tombée à plat
 place([suitcaseModel], 5.5, H, 63, -0.9);
@@ -142,7 +140,8 @@ place([vauban], 8.7, H + 0.04, 69.6, -0.25, -Math.PI / 2, 0, false); // La quatr
 const lockerBody = model("deco.locker.body", [[3, 2.2, 0.6, 0, 1.1, 0]], MATERIALS.steelPlain, ["arrival"]);
 const lockerDoors = model("deco.locker.doors", Array.from({ length:12 }, (_, i):Part =>
     [0.68, 0.64, 0.04, -1.1 + (i % 4) * 0.735, 0.42 + Math.floor(i / 4) * 0.69, -0.31]), locker, ["arrival"], false);
-for (const z of [29, 41]) place([lockerBody, lockerDoors], 105.6, AY + H, z, Math.PI / 2);
+place([lockerBody, lockerDoors], 104.35, AY + H, 45.6);              // Contre la tête du tunnel
+place([lockerBody, lockerDoors], 105.6, AY + H, 25.9, Math.PI / 2); // Avant la porte des archives (z 28 → 31), sans la boucher
 
 /* M7 - ÉTABLIS ET FÛTS (quai du dépôt technique) */
 const bench = model("deco.workbench", [
@@ -159,18 +158,18 @@ prepare(barrel, drum, ["depot"], true);
 for (const [x, z] of [[39.3, 111.6], [39.6, 112.6]]) place([barrel], x, H, z);
 place([barrel], 56.6, H + 0.31, 110, 0.7, 0, Math.PI / 2, false); // Un fût a roulé
 
-/* M8 - LUMINAIRES NÉONS SUSPENDUS (hall) */
+/* M8 - LUMINAIRES NÉONS SUSPENDUS sous l'auvent du chalet */
 const hanger = model("deco.neon.housing", [
-    [0.3, 0.1, 1.8, 0, 0, 0], [0.02, 1.4, 0.02, 0, 0.75, -0.75], [0.02, 1.4, 0.02, 0, 0.75, 0.75],
+    [0.3, 0.1, 1.8, 0, 0, 0], [0.02, 0.5, 0.02, 0, 0.28, -0.75], [0.02, 0.5, 0.02, 0, 0.28, 0.75],
 ], MATERIALS.steelPlain, ["hall"], false);
 const hangingTube = model("deco.neon.tube", [[0.2, 0.05, 1.65, 0, -0.07, 0]], MATERIALS.neonTube, ["hall"], false);
 // L'un des luminaires agonise : son tube a un matériau à part pour pouvoir vaciller
 const dyingMaterial = MATERIALS.neonTube.clone("deco.neon.dying") as StandardMaterial;
 const dyingTube = model("deco.neon.tube.dying", [[0.2, 0.05, 1.65, 0, -0.07, 0]], dyingMaterial, ["hall"], false);
-place([hanger, hangingTube], 8, 6.4, 38);
-place([hanger, dyingTube],   8, 6.4, 48);
-place([hanger, hangingTube], 8, 5.9, 60, 0.15, 0.42); // Un câble a lâché : il pend de travers
-place([hanger, hangingTube], 8, 6.4, 70, -0.1);
+place([hanger, hangingTube], 9.6, H + 2.95, 48);
+place([hanger, dyingTube],   9.6, H + 2.95, 53.4);
+place([hanger, hangingTube], 9.6, H + 2.8, 58.8, 0.12, 0.3); // Un câble a lâché : il pend de travers
+place([hanger, hangingTube], 9.6, H + 2.95, 64.2, -0.08);
 const dying = wavering(0.8, 3);
 const DYING_GLOW = PALETTE.NEON.scale(0.8);
 hooksRenderLoop.set("environment.dyingNeon", (dt:number) => {
@@ -200,11 +199,9 @@ function drop(sources:Mesh[], x:number, y:number, z:number, rx:number, ry:number
 const LYING = Math.PI / 2;
 
 // Détritus : feuilles et billets froissés
-const litterMaterial = createMaterial("deco.litter", { color:new Color3(0.72, 0.7, 0.62), emissive:new Color3(0.04, 0.04, 0.035) });
-const litter = model("deco.litter", [[0.21, 0.006, 0.15, 0, 0, 0], [0.09, 0.04, 0.07, 0.2, 0.015, 0.12], [0.06, 0.006, 0.12, -0.18, 0, -0.14]], litterMaterial, ["quai"], false);
-const clothes = createMaterial("deco.cloth", { color:new Color3(0.16, 0.2, 0.34) });
+const litter = prepare(sheetOfPaper("deco.litter", 3), null, ["quai"], false);
 // Vêtements échappés d'une valise ouverte
-const spill = model("deco.spill", [[0.4, 0.03, 0.22, 0, 0.015, 0], [0.18, 0.05, 0.3, 0.28, 0.025, 0.1], [0.3, 0.02, 0.12, -0.22, 0.01, -0.16]], clothes, ["quai"], false);
+const spill = prepare(garment("deco.spill", "#39455f"), null, ["quai"], false);
 
 // QUAI : poubelles renversées (sac répandu), une cassée, valises et détritus
 const bagSource = variant(suitcaseModel, ["quai"], false);
@@ -221,7 +218,7 @@ drop([spill], 8.1, H, 14.7, 0, 2, 0);
 
 // HALL : bancs (dont un renversé), poubelles et valises
 const hallSeat = variant(benchSeat, ["hall"]), hallLegs = variant(benchLegs, ["hall"]);
-[[21.5, 46, 0.35], [20.8, 55, -0.12], [21.3, 64, -0.55]].forEach(([x, z, r]) => place([hallSeat, hallLegs], x, H, z, Math.PI / 2 + r));
+[[11.65, 59.4, 0.03], [11.6, 62.6, -0.14], [23.4, 41, -0.4]].forEach(([x, z, r]) => place([hallSeat, hallLegs], x, H, z, Math.PI / 2 + r));
 drop([hallSeat, hallLegs], 11.5, H + 0.32, 49, 0, 0.4, -LYING * 0.95);
 const hallBin = variant(binFrame, ["hall"], false), hallSack = variant(sack, ["hall"], false);
 drop([hallBin, hallSack], 10.2, H + 0.27, 45, 0, -0.9, LYING);
@@ -237,7 +234,7 @@ drop([hallBag], 6.8, H + 0.14, 57.5, -LYING, 2.9, 0);
 const depotBag = variant(suitcaseModel, ["depot"], false);
 drop([depotBag], 50.4, H + 0.14, 113.6, LYING, 0.7, 0);
 const arrivalSeat = variant(benchSeat, ["arrival"]), arrivalLegs = variant(benchLegs, ["arrival"]), arrivalBag = variant(suitcaseModel, ["arrival"], false);
-place([arrivalSeat, arrivalLegs], 104.8, AY + H, 25.8, Math.PI);
+place([arrivalSeat, arrivalLegs], 103.6, AY + H, 32.6, Math.PI / 2);
 drop([arrivalBag], 98.4, AY + H + 0.14, 31.5, LYING, 2.1, 0);
 
 // RAMES : bagages abandonnés dans la voiture 6 (enfants du wagon) et au pied des rames garées
@@ -258,7 +255,7 @@ const plank = model("deco.plank", [[1.6, 0.05, 0.13, 0, 0.025, 0], [0.5, 0.05, 0
 [[8.6, -13.2, 0.7], [8.4, 20.8, 2.1], [8.8, -32, -0.4]].forEach(([x, z, r]) => drop([plank], x, H + 0.012, z, 0, r, 0));
 [[5.2, -19, 0.3], [7.9, -2.5, 1.9], [3.9, 5, -0.8], [8.9, 17.5, 2.7], [6.2, 26.5, 0.9]].forEach(([x, z, r]) =>
     drop([spill], x, H + 0.014, z, 0, r, 0));
-[[3.6, -17], [7.2, -11], [8.8, -6], [4.8, 2], [7.4, 17], [3.4, 27], [9.1, -36]].forEach(([x, z], i) =>
+[[6.6, -17], [7.2, -11], [8.8, -6], [4.8, 2], [7.4, 17], [3.4, 27], [9.1, -36]].forEach(([x, z], i) =>
     drop([litter], x, H + 0.02, z, 0, i * 1.1 + 0.4, 0));
 const hallPlank = variant(plank, ["hall"]);
 drop([hallPlank], 20.2, H + 0.012, 45, 0, 1.2, 0);
@@ -277,51 +274,11 @@ drop([wagonSpill], -1.15, F + 0.52, -1.75, 0, 0.4, 0, wagonRoot);  // Veste oubl
 drop([wagonSpill], 0.2, F + 0.014, 0.9, 0, 1.7, 0, wagonRoot);     // Affaires piétinées dans l'allée
 
 /* ========================================================================== */
-/* AU LOIN : VERRIÈRE BRISÉE ET PANNEAU « 8847 - VOIE FERMÉE »                 */
+/* AU LOIN : PANNEAU « 8847 - VOIE FERMÉE » sur le portique (chalet.ts)         */
 /* ========================================================================== */
-// Vitres brisées : un seul dessin (trou en étoile + fissures), instancié sur la verrière
-const brokenPane = createSign("deco.brokenPane", {
-    width:3, height:3, emissive:true, glow:1, background:"transparent", resolution:170, lines:[],
-    decorate:(ctx, w, h) => {
-        const rand = seededRandom(1347);
-        const spikes = 18;
-        // Point à la distance r (fraction de la largeur) du centre, dans la direction a
-        const at = (a:number, r:number) => [w / 2 + Math.cos(a) * r * w, h / 2 + Math.sin(a) * r * h] as const;
-        // Trou : rayons alternativement longs et courts → éclats pointus
-        ctx.fillStyle = "rgba(3, 6, 14, 0.95)";
-        ctx.beginPath();
-        for (let i = 0; i < spikes; i++) ctx.lineTo(...at(i / spikes * Math.PI * 2, i % 2 ? 0.09 + rand() * 0.08 : 0.2 + rand() * 0.14));
-        ctx.fill();
-        // Fissures en ligne brisée qui rayonnent jusqu'au bord, reliées par quelques éclats
-        ctx.strokeStyle = "rgba(205, 225, 255, 0.9)";
-        ctx.lineWidth   = w * 0.011;
-        for (let i = 0; i < 11; i++) {
-            const a = i / 11 * Math.PI * 2 + rand() * 0.4;
-            ctx.beginPath();
-            ctx.moveTo(...at(a, 0.12));
-            ctx.lineTo(...at(a + (rand() - 0.5) * 0.35, 0.3));
-            ctx.lineTo(...at(a + (rand() - 0.5) * 0.3, 0.38 + rand() * 0.11));
-            ctx.moveTo(...at(a, 0.27));
-            ctx.lineTo(...at(a + 0.55, 0.23 + rand() * 0.1));
-            ctx.stroke();
-        }
-    },
-});
-brokenPane.material!.fogEnabled = false;
-brokenPane.isVisible  = false;
-brokenPane.isPickable = false;
-const Z_GLASS = STATION.HALL.Z_END - 0.12;
-[[-1.5, 17.5, 1.2], [3, 20, 0.9], [13.5, 18.5, 1.4], [19, 14.5, 1.1], [22, 11, 0.7], [6.5, 22.5, 0.7], [-4, 12.5, 0.9]].forEach(([x, y, scale], i) => {
-    const pane = brokenPane.createInstance(`deco.brokenPane.${i}`);
-    pane.position.set(x, y, Z_GLASS);
-    pane.scaling.set(scale, scale, 1);
-    pane.rotation.z = i * 2.3; // Chaque impact tourné différemment
-    pane.isPickable = false;
-});
-
-// Panneau à diodes géant : texte rouge découpé par une grille noire (effet matriciel)
+// Panneau à diodes : texte rouge découpé par une grille noire (effet matriciel)
 const matrix = createSign("deco.farSign", {
-    width:17, height:2.6, emissive:true, glow:1.5, background:"#100203", resolution:120,
+    width:STATION.CHALET.GANTRY.HALF * 2 - 0.6, height:1.4, emissive:true, glow:1.6, background:"#100203", resolution:120,
     lines:[{ text:"8847 - VOIE FERMÉE", size:0.62, weight:700, color:"#ff2a2a", align:"center", font:`"Consolas", "Courier New", monospace` }],
     decorate:(ctx, w, h) => {
         ctx.fillStyle = "rgba(0, 0, 0, 0.75)";
@@ -330,6 +287,6 @@ const matrix = createSign("deco.farSign", {
         for (let y = 0; y < h; y += step) ctx.fillRect(0, y, w, step * 0.28);
     },
 });
-matrix.position.set(9, 12.4, STATION.HALL.Z_END - 0.35);
+matrix.position.set(0, STATION.CHALET.GANTRY.Y, STATION.HALL.Z_END + 0.12);
 matrix.isPickable = false;
 matrix.material!.fogEnabled = false; // Visible depuis le bout du quai

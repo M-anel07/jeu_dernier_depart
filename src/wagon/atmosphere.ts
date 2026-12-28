@@ -3,7 +3,7 @@ import {
     Color4, DefaultRenderingPipeline, DirectionalLight, DynamicTexture,
     ImageProcessingConfiguration, Mesh, MeshBuilder, Scene, StandardMaterial
 } from "@babylonjs/core";
-import { scene, light } from "./base.ts";
+import { scene, light, quietly } from "./base.ts";
 import { ATMOSPHERE } from "./config.ts";
 import { seededRandom } from "./materials.ts";
 import { hooksRenderLoop } from "./controls/refresh.ts";
@@ -81,16 +81,16 @@ for (let i = 0; i < 70; i++) {
     const y = SKY_H * (0.17 + 0.09 * Math.sin((x / SKY_W) * Math.PI * 2)) + (rand() - 0.5) * 60;
     cloudSpot(x, y, 40 + rand() * 80, 12 + rand() * 24, "148, 170, 214", 0.05);
 }
-// Lueur chaude de la ville au ras de l'horizon (des réverbères, pas un incendie)
+// Dernière lueur du crépuscule au ras des crêtes
 for (let i = 0; i < 14; i++) {
-    cloudSpot(rand() * SKY_W, SKY_H * 0.5, 90 + rand() * 170, 30 + rand() * 40, "198, 142, 74", 0.1 + rand() * 0.08);
+    cloudSpot(rand() * SKY_W, SKY_H * 0.5, 120 + rand() * 200, 40 + rand() * 50, "150, 92, 150", 0.12 + rand() * 0.1);
 }
 // Nuages de nuit : longues bandes sombres, puis un liseré clair sur leur dessus (lune)
 for (let i = 0; i < 46; i++) {
     const x = rand() * SKY_W, y = SKY_H * (0.27 + rand() * 0.18);
     const rx = 70 + rand() * 190, ry = 8 + rand() * 18;
-    cloudSpot(x, y - ry * 0.5, rx * 0.8, ry * 0.6, "120, 142, 180", 0.12);
-    cloudSpot(x, y, rx, ry, "9, 14, 28", 0.55);
+    cloudSpot(x, y - ry * 0.5, rx * 0.8, ry * 0.6, "142, 128, 190", 0.2);
+    cloudSpot(x, y, rx, ry, "24, 24, 52", 0.5);
 }
 // Quelques étoiles plus brillantes, avec un petit halo
 for (let i = 0; i < 18; i++) {
@@ -187,7 +187,7 @@ light.intensity   = AMBIENT_INTENSITY;
 /* ========================================================================== */
 /* BROUILLARD                                                                  */
 /* ========================================================================== */
-// Mode EXP2 : visibilité = e^(−(densité × distance)²). Le proche reste net, la halle reste
+// Mode EXP2 : visibilité = e^(−(densité × distance)²). Le proche reste net, la cour reste
 // lisible depuis le quai, et seul le lointain se fond dans une brume bleu nuit (pas noire).
 scene.fogMode    = Scene.FOGMODE_EXP2;
 scene.fogColor   = FOG_COLOR;
@@ -198,7 +198,7 @@ scene.clearColor = new Color4(FOG_COLOR.r, FOG_COLOR.g, FOG_COLOR.b, 1); // Fond
 /* POST-TRAITEMENT                                                             */
 /* ========================================================================== */
 // Pipeline HDR (true) appliqué à la caméra FPS créée dans player.ts
-const pipeline = new DefaultRenderingPipeline("atmosphere.pipeline", true, scene, scene.cameras);
+export const pipeline = new DefaultRenderingPipeline("atmosphere.pipeline", true, scene, scene.cameras);
 pipeline.fxaaEnabled = true; // Anti-crénelage : lissage des contours
 
 // Tone mapping ACES : ramène les valeurs lumineuses (> 1) dans l'écran avec une courbe « cinéma »
@@ -234,8 +234,10 @@ pipeline.chromaticAberration.radialIntensity   = 0.8;
 /* COUPURE DE COURANT ET ÉCLAIR (néon qui claque, voir jumpscare.ts)           */
 /* ========================================================================== */
 hooksRenderLoop.set("atmosphere.mood", () => {
+    // Deux modules qui réécrivent l'exposition à chaque image obligeraient Babylon à revérifier TOUTES les matières
+    if( mood.staged ) return;
     sun.intensity = SUN_INTENSITY * mood.power;
     // Pendant une coupure, il reste 20 % d'ambiance : on n'est jamais complètement aveugle
     light.intensity = AMBIENT_INTENSITY * (0.2 + 0.8 * mood.power);
-    pipeline.imageProcessing.exposure = EXPOSURE * mood.flash;
+    if( pipeline.imageProcessing.exposure !== EXPOSURE * mood.flash ) quietly(() => { pipeline.imageProcessing.exposure = EXPOSURE * mood.flash; });
 });

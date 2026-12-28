@@ -10,4 +10,5 @@
 export const mood = {
     power: 1, // Courant électrique : 1 = normal, 0 = coupure (jump scare)
     flash: 1, // Multiplicateur d'exposition : > 1 pendant l'éclair d'un néon
+    staged: false, // Un souvenir est à l'écran : lui seul règle la lumière et l'exposition
 };

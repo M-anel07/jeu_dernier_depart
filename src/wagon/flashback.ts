@@ -1,21 +1,21 @@
 // src/wagon/flashback.ts
-import { Camera, UniversalCamera, Vector3 } from "@babylonjs/core";
-import { scene } from "./base.ts";
-import { PLAYER } from "./config.ts";
 import { isPlaying, shieldPause } from "./controls/mouse.ts";
 import { hooksRenderLoop } from "./controls/refresh.ts";
 import { isHolding } from "./hands.ts";
 import { isBagOpen } from "./inventory.ts";
-import { playerCamera, playerLock } from "./player.ts";
-import { accentLight, keyLight, ORIGIN, SETS, type SetId } from "./memory_sets.ts";
+import { playerLock } from "./player.ts";
+import { getSet, type SetId } from "./memory_sets.ts";
+import { enterStage, leaveStage, renderStage, stageReady } from "./memory_stage.ts";
 import { pendingThoughts, textOf, voiceOf, type Thought } from "./narrative.ts";
 import { playVoice, voiceBusy } from "./samples.ts";
 import { playBrake, playBreath, playHeartbeat, playMetalHit, playPresence } from "./audio.ts";
 
 /*
-    FLASH-BACKS EN 3D : quand le voyageur range une preuve clé, il revit la scène pendant quelques
-    secondes. L'écran passe au noir, une seconde caméra filme un vrai décor 3D (memory_sets.ts),
-    puis on revient exactement où l'on était.
+    SOUVENIRS EN 3D : quand le voyageur range une preuve clé, il revit la scène pendant quelques
+    secondes. Tout devient noir, puis l'image s'ouvre sur un INSTANT ARRÊTÉ (memory_sets.ts) que la
+    caméra traverse lentement (memory_stage.ts) : pluie, verre et papiers suspendus en l'air. Deux
+    bandes noires de cinéma encadrent l'image ; la date s'inscrit en bas, puis s'efface. On revient
+    ensuite exactement où l'on était.
 
     - La durée suit la VOIX du souvenir : il ne se termine jamais avant la fin de la réplique.
     - Il ne démarre qu'une fois le document rangé et les pensées en cours terminées : jamais deux
@@ -31,14 +31,15 @@ export interface Shot { set:SetId, seconds:number, line?:Thought, title?:string,
 
 const MEMORIES:Record<FlashbackId, Shot> = {
     accident      :{ set:"accident", seconds:7, line:"memAccident", title:"8 novembre 2024", sound:() => { playBrake(); playMetalHit(0.5); } },
-    freins        :{ set:"freins", seconds:7, line:"echoFreins", title:"Voiture 6 - le signalement", sound:() => playBrake() },
-    enfant        :{ set:"enfant", seconds:7, line:"echoVitesse", title:"Voiture 6 - 23:46", sound:() => playHeartbeat(0.5) },
+    freins        :{ set:"freins", seconds:7, line:"echoFreins", title:"Un matin d'octobre 2024", sound:() => playBrake() },
+    enfant        :{ set:"enfant", seconds:7, line:"echoVitesse", title:"8 novembre 2024", sound:() => playHeartbeat(0.5) },
     avertissement :{ set:"avertissement", seconds:7, line:"memAlerte", title:"11 mars 2026", sound:() => playPresence() },
-    place42       :{ set:"place42", seconds:7, line:"memSeat", title:"Place 42", sound:() => playBreath(0.3) },
-    equipe        :{ set:"equipe", seconds:7, line:"memEquipe", title:"L'atelier", sound:() => playPresence() },
+    place42       :{ set:"place42", seconds:7, line:"memSeat", title:"Ce soir", sound:() => playBreath(0.3) },
+    equipe        :{ set:"equipe", seconds:7, line:"memEquipe", title:"L'atelier, en février", sound:() => playPresence() },
 };
 
-const FADE = 0.45; // Durée d'un fondu au noir (s)
+const FADE  = 0.6; // Durée d'un fondu (s)
+const TITLE = 3.6; // Durée d'affichage de la date (s)
 
 /* Calques : fondu noir, titre et sous-titre de repli */
 function element(id:string):HTMLDivElement {
@@ -48,24 +49,19 @@ function element(id:string):HTMLDivElement {
     document.body.appendChild(node);
     return node;
 }
+element("memory-bars"); // Bandes de cinéma (CSS, classe « remembering »)
 const veil    = element("memory-veil");
 const heading = element("memory-title");
 const line    = element("memory-text");
-
-// Seconde caméra, ajoutée au même post-traitement que la caméra du joueur (atmosphere.ts)
-const camera = new UniversalCamera("memory.camera", ORIGIN.clone(), scene);
-camera.inputs.clear();
-camera.fovMode = Camera.FOVMODE_HORIZONTAL_FIXED;
-camera.fov     = PLAYER.FOV;
-camera.minZ    = 0.05;
-let attached = false;
 
 const seen = new Set<FlashbackId>();
 const waiting:FlashbackId[] = [];
 let shots:Shot[] = [];        // Plans restant à jouer
 let shot:Shot | null = null;  // Plan en cours
 let time = 0, length = 0;
-let inSet = false;            // La caméra filme-t-elle un décor ?
+let inSet = false;            // La caméra filme-t-elle une scène ?
+let held = 0;                 // Temps passé dans le noir à attendre que la scène soit prête (s)
+let speaking = false;         // La réplique est-elle lancée ?
 let done:(() => void) | null = null;
 let wasFrozen = false;
 
@@ -95,26 +91,18 @@ export function playShots(list:Shot[], onDone?:() => void):void {
 }
 
 function nextShot():void {
-    const previous = shot;
     shot = shots.shift() ?? null;
     time = 0;
-    if( !shot ) { finish(previous); return; }
+    if( !shot ) { finish(); return; }
     length = shot.seconds;
     shot.sound?.();
 }
 
 // Retour à la vue du joueur
-function leaveSet(current:Shot | null):void {
-    if( !inSet ) return;
+function finish():void {
+    if( inSet ) leaveStage();
     inSet = false;
-    if( current ) SETS[current.set].root.setEnabled(false);
-    keyLight.setEnabled(false);
-    accentLight.setEnabled(false);
-    scene.activeCamera = playerCamera;
-}
-function finish(previous:Shot | null):void {
-    leaveSet(previous);
-    heading.textContent = "";
+    heading.classList.remove("shown");
     line.textContent = "";
     document.body.classList.remove("remembering");
     playerLock.frozen = wasFrozen;
@@ -125,36 +113,28 @@ function finish(previous:Shot | null):void {
 }
 
 function enterSet(current:Shot):void {
-    for (const set of Object.values(SETS)) set.root.setEnabled(false);
-    const set = SETS[current.set];
-    set.root.position.copyFrom(ORIGIN);
-    set.root.setEnabled(true);
-    keyLight.setEnabled(true);
-    accentLight.setEnabled(true);
-    keyLight.diffuse.copyFrom(set.colors[0]);
-    accentLight.diffuse.copyFrom(set.colors[1]);
-    ORIGIN.addToRef(set.keyAt, keyLight.position);
-    ORIGIN.addToRef(set.accentAt, accentLight.position);
-    if( !attached ) {
-        attached = true;
-        scene.postProcessRenderPipelineManager.attachCamerasToRenderPipeline("atmosphere.pipeline", camera, true);
-    }
-    scene.activeCamera = camera;
-    inSet = true;
-    heading.textContent = current.title ?? "";
+    if( inSet ) leaveStage();
+    enterStage(getSet(current.set));
+    inSet    = true;
+    held     = 0;
+    speaking = false;
     line.textContent = "";
-    // La réplique : sa voix allonge le plan si nécessaire ; sinon, sous-titre de repli
-    if( current.line ) {
-        const spoken = playVoice(voiceOf(current.line), "pensee");
-        if( spoken > 0 ) length = Math.max(length, spoken + FADE * 2 + 0.6);
-        else {
-            line.textContent = textOf(current.line);
-            length = Math.max(length, 3 + textOf(current.line).length * 0.05);
-        }
+    heading.classList.remove("shown");
+}
+// L'image s'ouvre : date et réplique. La voix allonge le plan si nécessaire ; sinon, sous-titre de repli
+function speak(current:Shot):void {
+    speaking = true;
+    heading.textContent = current.title ?? "";
+    heading.classList.toggle("shown", !!current.title);
+    if( !current.line ) return;
+    const spoken = playVoice(voiceOf(current.line), "pensee");
+    if( spoken > 0 ) length = Math.max(length, spoken + FADE * 2 + 0.6);
+    else {
+        line.textContent = textOf(current.line);
+        length = Math.max(length, 3 + textOf(current.line).length * 0.05);
     }
 }
 
-const from = new Vector3(), target = new Vector3();
 hooksRenderLoop.set("flashback", (dt:number) => {
     if( !isPlaying() ) return; // En pause, le souvenir attend
     if( !shot ) {
@@ -165,31 +145,31 @@ hooksRenderLoop.set("flashback", (dt:number) => {
         return;
     }
     dt = Math.min(dt, 0.1);
-    time += dt;
     shieldPause(2);
 
     if( !inSet ) {
-        veil.style.opacity = Math.min(1, time / FADE).toFixed(3); // La salle s'éteint…
+        time += dt;
+        veil.style.opacity = Math.min(1, time / FADE).toFixed(3); // La gare s'éteint…
         if( time >= FADE ) { enterSet(shot); time = FADE; }
         return;
     }
-    const set = SETS[shot.set];
+    if( !speaking ) { // Dans le noir : la scène se construit et ses matières se préparent (2,5 s au plus)
+        veil.style.opacity = "1";
+        renderStage(0, 0);
+        held += dt;
+        if( held > 0.12 && (stageReady() || held > 2.5) ) speak(shot);
+        return;
+    }
+    time += dt;
     const k = Math.min(1, (time - FADE) / Math.max(0.1, length - FADE));
-    const ease = k * k * (3 - 2 * k);
-    set.update(time, k, keyLight, accentLight);
-    Vector3.LerpToRef(set.camera[0], set.camera[1], ease, from);
-    Vector3.LerpToRef(set.look[0], set.look[1], ease, target);
-    camera.position.copyFrom(from.addInPlace(ORIGIN));
-    // Dernier plan de la voiture accidentée : le regard descend sur les jambes puis remonte
-    if( shot.set === "wreck" && k > 0.62 ) target.y -= 1.25 * Math.sin(Math.min(1, (k - 0.62) / 0.34) * Math.PI);
-    camera.setTarget(target.addInPlace(ORIGIN));
+    renderStage(time - FADE, k);
+    if( time > TITLE ) heading.classList.remove("shown");
 
-    // Fondu d'entrée puis de sortie
+    // Ouverture puis fermeture au noir
     const out = Math.max(0, (time - (length - FADE)) / FADE);
     veil.style.opacity = Math.min(1, Math.max(out, 1 - (time - FADE) / FADE, 0)).toFixed(3);
     if( time >= length ) {
-        const current = shot;
-        if( shots.length ) { SETS[current.set].root.setEnabled(false); inSet = false; nextShot(); time = FADE; }
-        else { shot = null; finish(current); }
+        if( shots.length ) { nextShot(); enterSet(shot!); time = FADE; }
+        else { shot = null; finish(); }
     }
 });

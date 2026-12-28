@@ -5,27 +5,30 @@ import { LOCKER, PALETTE, STATION, WAGON } from "./config.ts";
 import { hooksKeyPress } from "./controls/keyboard.ts";
 import { isPlaying } from "./controls/mouse.ts";
 import { hooksRenderLoop } from "./controls/refresh.ts";
-import { holdDocument, isHolding, putAway, type Document } from "./hands.ts";
+import { handsBusy, holdDocument, isHolding, onStowed, putAway, type Document } from "./hands.ts";
 import { setPrompt } from "./hud.ts";
 import { createMaterial, seededRandom } from "./materials.ts";
 import { agedPaper, agedTicket, wornPaperMaterial, wornTicket } from "./wear.ts";
 import { think } from "./narrative.ts";
 import { flashbackActive, playFlashback } from "./flashback.ts";
 import { ANNEX_SPOTS, ARCHIVE_SPOTS } from "./annex.ts";
+import { VILLAGE_SPOTS } from "./village.ts";
 import { drawTeamWall, teamWallPosition, teamWallMeshes } from "./depot_wall.ts";
 import { switchPosition, switchVisuals, throwSwitch } from "./switches.ts";
-import { bellMeshes, bellPosition, ringBell, showDeparture } from "./props.ts";
+import { bellMeshes, bellPosition, ringBell } from "./props.ts";
 import { postIt, postItPosition } from "./clues.ts";
 import { suitcaseModel } from "./environment.ts";
 import { triggerEnding } from "./ending.ts";
 import { playerCamera, playerLock, playerOnBoard, playerRoot, playerSeated, sitDown, standUp } from "./player.ts";
+import { isMapOpen } from "./map.ts";
 import { isBagOpen, keep, selectInBag, takeFromBag, toggleBag } from "./inventory.ts";
 import { memo, memoPosition, newspaper, newspaperPosition } from "./trail.ts";
 import { route, SIT_MESSAGE, train, waitingForSeat } from "./game/wagon_onRails.ts";
 import { leverItem } from "./game/lever_controls.ts";
 import { canDescend, descend, doorPrompt, exitSide, haltPrompt, useDoor } from "./game/wagon_player_collision.ts";
-import { addClue, lockerReady, missingDepotClues, switchReady } from "./inquiry.ts";
-import { lockerTicket, openLocker } from "./locker.ts";
+import { addClue, lockerReady, switchReady } from "./inquiry.ts";
+import { lockerDoor, lockerTicket, openLocker } from "./locker.ts";
+import { stampText } from "./real_time.ts";
 import { playMetalHit } from "./audio.ts";
 import { unlockDoors } from "./train_doors.ts";
 import { wagonRoot } from "./wagon.ts";
@@ -162,7 +165,7 @@ const LETTER:Document = {
     decorate  :(ctx, w, h) => agedPaper(ctx, w, h, 19, true),
     lines:[
         { text:"Mon grand,", size:0.11, color:INK, font:`"Segoe Print", cursive` },
-        { text:"Je t'attends à Saint-Aubin. Voiture 6, m'a dit ta tante.", size:0.075, color:INK, align:"center", font:`"Segoe Print", cursive` },
+        { text:"Je t'attends sur le quai, au terminus. Voiture 6, m'a dit ta tante.", size:0.075, color:INK, align:"center", font:`"Segoe Print", cursive` },
         { text:"Le train du soir passe le viaduc. Tu me feras signe.", size:0.07, color:INK, align:"center", font:`"Segoe Print", cursive` },
         { text:"Maman - 13 mars", size:0.09, color:"#7f1d1d", align:"center", font:`"Segoe Print", cursive` },
     ],
@@ -199,17 +202,18 @@ const TEAM_PHOTOS:Document = {
     lines     :[],
 };
 // Le billet final, trouvé dans la consigne
-const LAST_TICKET:Document = {
+const lastTicket = ():Document => ({ // Composté à l'instant même : date et heure réelles du joueur
     background:"#f6efdc",
     cutout    :true,
     decorate  :wornTicket,
     lines:[
-        { text:"Voyageur inconnu.", size:0.12, color:"#7f1d1d", weight:700, align:"center" },
-        { text:"Vendredi 13 mars 2026. Départ 23:47.", size:0.075, color:INK, align:"center" },
-        { text:"Train 8847. Voiture 6. Place 42.",     size:0.1,  color:INK, weight:700, align:"center" },
+        { text:"Voyageur inconnu.", size:0.11, color:"#7f1d1d", weight:700, align:"center" },
+        { text:"Vendredi 13 mars 2026. Départ 23:47.", size:0.07, color:INK, align:"center" },
+        { text:"Train 8847. Voiture 6. Place 42.",     size:0.09,  color:INK, weight:700, align:"center" },
         { text:"Arrivée : jamais.", size:0.15, color:INK, weight:700, align:"center" },
+        { text:`Composté le ${stampText()}`, size:0.062, color:"#3b3f8f", weight:700, align:"center", font:`"Consolas", monospace` },
     ],
-};
+});
 
 // Le rapport de maintenance, signalé trois fois et ignoré
 const REPORT:Document = {
@@ -309,8 +313,8 @@ report.rotation.y = -0.2;
 report.material   = reportPaper;
 addToZones(report, ["depot"]);
 
-/* REÇU, LETTRE, DESSIN (salles derrière le quai) et CLÉ (archives du terminus) : voir annex.ts */
-function sheet(name:string, position:Vector3, yaw:number, zone:"annex" | "archive"):Mesh {
+/* REÇU (objets trouvés) et CLÉ (archives) : annex.ts ; LETTRE et DESSIN : dans le village (village.ts) */
+function sheet(name:string, position:Vector3, yaw:number, zone:"annex" | "archive" | "village"):Mesh {
     const mesh = MeshBuilder.CreateBox(name, { width:0.34, height:0.012, depth:0.24 }, scene);
     mesh.position.copyFrom(position);
     mesh.rotation.y = yaw;
@@ -319,8 +323,8 @@ function sheet(name:string, position:Vector3, yaw:number, zone:"annex" | "archiv
     return mesh;
 }
 const receipt = sheet("interactions.receipt", ANNEX_SPOTS.receipt, -0.4, "annex");
-const letter  = sheet("interactions.letter",  ANNEX_SPOTS.letter,   0.3, "annex");
-const drawing = sheet("interactions.drawing", ANNEX_SPOTS.drawing,  0.5, "annex");
+const letter  = sheet("interactions.letter",  VILLAGE_SPOTS.letter,   0.3, "village");
+const drawing = sheet("interactions.drawing", VILLAGE_SPOTS.drawing,  1.9, "village");
 // La clé : anneau, tige et étiquette « 42 » en laiton, légèrement lumineuse pour être vue
 const brass = createMaterial("interactions.brass", { color:new Color3(0.8, 0.62, 0.2), emissive:new Color3(0.35, 0.26, 0.05), specular:0.6 });
 const keyMesh = Mesh.MergeMeshes([
@@ -499,7 +503,7 @@ const items:Interactable[] = [
         visuals  : switchVisuals,
         label    : () => route.set ? "Aiguillage réglé sur le tunnel"
             : switchReady() ? "E : régler l'aiguillage sur le tunnel"
-            : `Aiguillage verrouillé - il manque ${missingDepotClues()}`,
+            : "Aiguillage verrouillé. Il doit me manquer quelque chose.",
         reach    : 3.2,
         available: () => !playerOnBoard && train.state === "halted",
         use      : () => {
@@ -510,11 +514,11 @@ const items:Interactable[] = [
         },
     },
     {
-        hitbox   : hitbox("interactions.locker.hit", 1.2, LOCKER.POSITION.add(new Vector3(-0.2, 0.9, 0))),
-        visuals  : [],
+        hitbox   : hitbox("interactions.locker.hit", 1.2, LOCKER.POSITION.add(new Vector3(-0.2, 0.45, 0))),
+        visuals  : lockerDoor,
         label    : () => lockerState === "open" ? "E : prendre le billet de la consigne 42"
             : lockerState === "opening" ? ""
-            : lockerReady() ? "E : ouvrir la consigne 42 avec la clé" : "Consigne 42 fermée - la clé est aux archives",
+            : lockerReady() ? "E : ouvrir la consigne 42 avec la clé" : "Fermée. Il doit me manquer quelque chose pour l'ouvrir.",
         available: () => !playerOnBoard && train.state === "arrived" && !lastTicketRead,
         use      : () => {
             if( lockerState === "opening" ) return;
@@ -528,9 +532,7 @@ const items:Interactable[] = [
             }
             lastTicketRead = true;
             pickUp("billetFinal", lockerTicket);
-            holdDocument(LAST_TICKET);
-            think("last");
-            showDeparture(600); // L'horloge de la gare atteint enfin 23:47
+            holdDocument(lastTicket()); // Aucune pensée : c'est la fin (finale.ts) qui répond
         },
     },
 ];
@@ -590,21 +592,31 @@ hooksRenderLoop.set("interactions.aim", () => {
 const PREVIOUS = ["ArrowLeft", "ArrowUp", "KeyA", "KeyW"];
 const NEXT     = ["ArrowRight", "ArrowDown", "KeyD", "KeyS"];
 
+// I pendant qu'on tient (ou qu'on range) un document : le sac s'ouvre dès que les mains sont libres
+let bagWanted = false;
+let fromBag   = false; // Le document tenu sort du sac : le ranger ramène au jeu, jamais au sac
+onStowed.push(() => {
+    if( bagWanted && !playerLock.frozen && !flashbackActive() ) toggleBag(true); // Un souvenir en attente patiente tant que le sac est ouvert
+    bagWanted = fromBag = false;
+});
+
 // Un seul distributeur de touches, pour qu'un appui ne fasse jamais deux actions
 hooksKeyPress.set("interactions.keys", (code:string) => {
-    if( !isPlaying() || flashbackActive() ) return;
+    if( !isPlaying() || flashbackActive() || isMapOpen() ) return; // Plan déplié : seul M le replie (map.ts)
     if( isBagOpen() ) {
         if( code === "KeyI" ) toggleBag(false);
         else if( PREVIOUS.includes(code) ) selectInBag(-1);
         else if( NEXT.includes(code) ) selectInBag(1);
         else if( code === "KeyE" ) {
             const doc = takeFromBag();
-            if( doc ) holdDocument(doc);
+            if( doc ) { fromBag = true; holdDocument(doc); }
         }
         return;
     }
     if( code === "KeyI" ) {
-        if( !isHolding() && !playerLock.frozen ) toggleBag(true);
+        if( isHolding() ) { bagWanted = !fromBag; stow(); }
+        else if( handsBusy() ) bagWanted = !fromBag;
+        else if( !playerLock.frozen ) toggleBag(true);
     } else if( code === "KeyE" ) {
         if( isHolding() ) stow();
         else if( target ) target.use();

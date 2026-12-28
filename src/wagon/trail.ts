@@ -4,19 +4,22 @@ import { scene } from "./base.ts";
 import { PALETTE, STATION } from "./config.ts";
 import { createMaterial, MATERIALS, seededRandom } from "./materials.ts";
 import { createSign } from "./signage.ts";
+import { VM } from "./village_materials.ts";
 import { addToZones, type ZoneName } from "./zones.ts";
 import { createMemorialSet } from "./memorial.ts";
+import { NOTCH } from "./station.ts";
+import { VILLAGE_SPOTS } from "./village.ts";
 
 /*
-    Le parcours à pied, du début du quai jusqu'à la rame qui attend au fond de la halle.
-    Les indices se découvrent dans cet ordre, du plus banal au plus troublant :
+    Le parcours à pied, du début du quai jusqu'à la rame qui attend devant le chalet.
+    Le quai et la cour du chalet se parcourent du sud au nord ; le village, lui, se visite quand on veut :
 
-      1. un panneau qui envoie le voyageur vers la voiture 6, sous la verrière ;
+      1. un panneau qui envoie le voyageur vers la voiture 6, devant le chalet ;
       2. des empreintes qui vont toutes dans l'autre sens (la fuite) ;
-      3. un journal resté sur son présentoir : l'accident du 8 novembre 2024 ;
+      3. un journal resté sur le présentoir du café, dans le village : l'accident du 8 novembre 2024 ;
       4. des bougies et des fleurs fanées sous l'avis de fermeture ;
       5. la procédure de départ affichée au mur : la cloche libère les portes ;
-      6. dans la halle, une note aux agents datée de ce soir, 13 mars 2026.
+      6. sous l'auvent, une note aux agents datée de ce soir, 13 mars 2026.
 
     Le journal et la note se lisent au réticule (voir interactions.ts).
 */
@@ -26,12 +29,12 @@ const H = STATION.PLATFORM.HEIGHT;
 /* 1. DIRECTION : sous l'écran des départs du quai */
 const direction = createSign("trail.direction", {
     width:2.6, height:0.36, emissive:true, glow:1, doubleSided:true, border:PALETTE.HEX.BLANC,
-    lines:[{ text:"Voiture 6 : sous la verrière", size:0.52, weight:700, align:"center" }],
+    lines:[{ text:"Voiture 6 : devant le chalet", size:0.52, weight:700, align:"center" }],
 });
 direction.position.set(6.4, H + 2.14, -16);
 direction.isPickable = false;
 
-/* 2. EMPREINTES : une paire de semelles, instanciée le long du quai et de la halle.
+/* 2. EMPREINTES : une paire de semelles, instanciée le long du quai et de la cour.
    Elles pointent vers −Z : tout le monde s'éloignait de la rame. */
 const printTexture = new DynamicTexture("trail.prints.texture", { width:128, height:256 }, scene, true);
 const ctx  = printTexture.getContext() as unknown as CanvasRenderingContext2D;
@@ -65,6 +68,7 @@ function printModel(zone:ZoneName):Mesh {
 const quayPrint = printModel("quai"), hallPrint = printModel("hall");
 for (let z = 56, i = 0; z > -34; z -= 1.5, i++) {
     // Piste qui zigzague : x suit une sinusoïde, l'orientation suit sa pente
+    if( z > NOTCH.Z0 - 0.5 && z < NOTCH.Z1 + 0.5 ) continue; // Pas d'empreintes au-dessus de l'escalier
     const x = 4.6 + Math.sin(z * 0.17) * 0.9;
     const print = (z > STATION.HALL.Z_START ? hallPrint : quayPrint).createInstance(`trail.print.${i}`);
     print.position.set(x, H + 0.022, z);
@@ -83,8 +87,7 @@ function box(name:string, w:number, h:number, d:number, position:Vector3, zone:Z
     return mesh;
 }
 
-/* 3. PRÉSENTOIR À JOURNAUX (la une est tournée vers le début du quai) */
-box("trail.press.stand", 0.7, 1.05, 0.4, new Vector3(7.9, H + 0.525, -6), "quai");
+/* 3. JOURNAL, sur le présentoir du café de la gare (village.ts) */
 export const newspaper = createSign("trail.press.paper", {
     width:0.6, height:0.46, background:"#d8d2c2", emissive:true, glow:0.62, resolution:520, padding:0.05,
     lines:[
@@ -94,7 +97,7 @@ export const newspaper = createSign("trail.press.paper", {
         { text:"LA LIGNE FERME",            size:0.11, color:"#7f1d1d", weight:700, align:"center" },
     ],
 });
-export const newspaperPosition = new Vector3(7.9, H + 1.18, -6.22);
+export const newspaperPosition = VILLAGE_SPOTS.newspaper;
 newspaper.position   = newspaperPosition;
 newspaper.rotation.x = 0.55; // Incliné comme sur un pupitre
 newspaper.isPickable = false;
@@ -123,8 +126,8 @@ procedure.position.set(STATION.PLATFORM.BACK_X - 0.06, H + 1.65, 21.5);
 procedure.rotation.y = Math.PI / 2;
 procedure.isPickable = false;
 
-/* 6. PUPITRE DES AGENTS dans la halle, et sa note datée de ce soir */
-box("trail.desk", 1.3, 0.95, 0.65, new Vector3(10.6, H + 0.475, 50), "hall", true, MATERIALS.steelPlain);
+/* 6. PUPITRE DES AGENTS sous l'auvent du chalet, et sa note datée de ce soir */
+box("trail.desk", 1.3, 0.95, 0.65, new Vector3(10.6, H + 0.475, 50), "hall", true, VM.oak);
 export const memoPosition = new Vector3(10.6, H + 0.975, 49.9);
 export const memo = createSign("trail.memo", {
     width:0.5, height:0.36, background:"#e6e1d0", emissive:true, glow:0.6, resolution:520,

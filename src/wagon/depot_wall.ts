@@ -1,11 +1,15 @@
 // src/wagon/depot_wall.ts
 import { MeshBuilder, Vector3 } from "@babylonjs/core";
 import { STATION } from "./config.ts";
-import { createSign, type SignLine } from "./signage.ts";
+import { createSign } from "./signage.ts";
+import { sprayTag } from "./spray.ts";
 import { MATERIALS } from "./materials.ts";
 import { scene } from "./base.ts";
 import { addToZones } from "./zones.ts";
 import { createMemorialSet } from "./memorial.ts";
+import { drawFace, type FaceId } from "./faces.ts";
+import { Kit } from "./build_kit.ts";
+import { VM } from "./village_materials.ts";
 
 /*
     Salle des machines (dépôt technique) : le mur de l'équipe et les mots du problème.
@@ -25,12 +29,10 @@ const HY   = PLATFORM.HEIGHT;
 const HAND = `"Segoe Print", "Comic Sans MS", cursive`;
 const WALL_Z = DEPOT.Z_MIN + 0.04; // Juste devant la face intérieure du mur sud (qui s'arrête à z = Z_MIN)
 
-// Les huit agents du dépôt : nom et teintes de cheveux / de veste (simple variété visuelle)
-const TEAM:[name:string, hair:string, coat:string][] = [
-    ["R. Garnier", "#3a2a20", "#44546a"], ["S. Okafor", "#111111", "#6b4f3a"],
-    ["M. Lefèvre", "#a58b6a", "#3f5a4a"], ["T. Haddad", "#1c1c1c", "#5a4660"],
-    ["A. Bernard", "#4a3a2a", "#2f4a68"], ["L. Moreau", "#8a6a3a", "#5a5a5a"],
-    ["J. Petit",   "#2a2a2a", "#6a3a3a"], ["C. Roux",   "#6a4a2a", "#3a3a52"],
+// Les huit agents du dépôt : nom et portrait (faces.ts)
+const TEAM:[name:string, face:FaceId][] = [
+    ["R. Garnier", "garnier"], ["S. Okafor", "okafor"], ["M. Lefèvre", "lefevre"], ["T. Haddad", "haddad"],
+    ["A. Bernard", "bernard"], ["L. Moreau", "moreau"], ["J. Petit",   "petit"],   ["C. Roux",   "roux"],
 ];
 const WHO_WARNED = 4; // A. Bernard : celle ou celui qui a prévenu (entourée en rouge)
 const SCRATCHED  = [2, 6]; // Photos rayées au feutre
@@ -57,7 +59,7 @@ export function drawTeamWall(ctx:CanvasRenderingContext2D, w:number, h:number):v
 
     // Grille de 4 colonnes sur 2 lignes de photos
     const cols = 4, cellW = w / cols, cellH = (h * 0.87) / 2;
-    TEAM.forEach(([name, hair, coat], i) => {
+    TEAM.forEach(([name, face], i) => {
         const cx = (i % cols) * cellW + cellW / 2;
         const top = h * 0.15 + Math.floor(i / cols) * cellH;
         const pw = cellW * 0.66, ph = cellH * 0.72;
@@ -68,19 +70,7 @@ export function drawTeamWall(ctx:CanvasRenderingContext2D, w:number, h:number):v
         ctx.rotate(((i * 37) % 7 - 3) * 0.012);
         ctx.fillStyle = "#e9e6dc";
         ctx.fillRect(-pw / 2 - 6, -ph / 2 - 6, pw + 12, ph + 34);
-        // Photo : fond uni, épaules (veste), cou, visage ovale, cheveux
-        ctx.fillStyle = "#8a97a6";
-        ctx.fillRect(-pw / 2, -ph / 2, pw, ph);
-        ctx.fillStyle = coat;
-        ctx.beginPath(); ctx.ellipse(0, ph * 0.5, pw * 0.38, ph * 0.3, 0, Math.PI, 0); ctx.fill();
-        ctx.fillStyle = "#c9a88a";
-        ctx.beginPath(); ctx.ellipse(0, -ph * 0.04, pw * 0.2, ph * 0.28, 0, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = hair;
-        ctx.beginPath(); ctx.ellipse(0, -ph * 0.2, pw * 0.21, ph * 0.15, 0, Math.PI, 0); ctx.fill();
-        // Yeux
-        ctx.fillStyle = "#1f2937";
-        ctx.fillRect(-pw * 0.09, -ph * 0.06, pw * 0.04, ph * 0.025);
-        ctx.fillRect( pw * 0.05, -ph * 0.06, pw * 0.04, ph * 0.025);
+        drawFace(ctx, face, -pw / 2, -ph / 2, pw, ph, "faded"); // Portrait aux couleurs passées
         // Nom manuscrit sous la photo
         ctx.fillStyle = "#1f2937";
         ctx.font      = `600 ${ph * 0.12}px ${HAND}`;
@@ -136,20 +126,14 @@ export const teamWallPosition = new Vector3(BOARD.x, HY + 1.7, WALL_Z + 0.9);
 export const teamWallMeshes   = [board];
 
 /* MOTS PEINTS : le problème en quelques mots, de part et d'autre du panneau */
-const WORDS:[text:string, x:number, y:number, width:number, color:string, size:number][] = [
-    ["FREINS",             41.2, HY + 3.4, 3.0, "#e5383b", 0.7],
-    ["SIGNALÉ x3",         41.6, HY + 1.9, 3.8, "#dbe4ee", 0.55],
-    ["REPORTÉ",            56.4, HY + 3.5, 3.2, "#f59e0b", 0.65],
-    ["APRÈS LE WEEK-END",  55.9, HY + 2.0, 4.6, "#dbe4ee", 0.5],
+const WORDS:[text:string, x:number, y:number, width:number, height:number, color:string][] = [
+    ["FREINS",             41.4, HY + 3.6, 3.4, 1.5,  "#e5383b"],
+    ["SIGNALÉ x3",         41.6, HY + 2.0, 4.0, 1.3,  "#dbe4ee"],
+    ["REPORTÉ",            55.4, HY + 3.7, 3.6, 1.4,  "#f59e0b"],
+    ["APRÈS LE\nWEEK-END", 55.4, HY + 2.0, 3.4, 1.9,  "#dbe4ee"],
 ];
-WORDS.forEach(([text, x, y, width, color, size], i) => {
-    const line:SignLine = { text, size, color, weight:700, align:"center", font:HAND };
-    const word = createSign(`depotWall.word.${i}`, { width, height:0.95, lines:[line], background:"transparent", emissive:true, glow:0.8, resolution:200 });
-    word.position   = new Vector3(x, y, WALL_Z);
-    word.rotation.y = Math.PI;
-    word.rotation.z = Math.sin(i * 5.1) * 0.05; // Légèrement de travers : écrit à la main
-    word.isPickable = false;
-});
+WORDS.forEach(([text, x, y, width, height, color], i) =>
+    sprayTag(`depotWall.word.${i}`, "depot", text, width, height, color, new Vector3(x, y, WALL_Z), Math.PI, { glow:0.14 }));
 
 /* ========================================================================== */
 /* MUR DES VICTIMES DE L'ACCIDENT DU 8 NOVEMBRE 2024                           */
@@ -158,12 +142,12 @@ WORDS.forEach(([text, x, y, width, color, size], i) => {
     À l'est du mur de l'équipe, un second panneau rend hommage aux voyageurs de la voiture 6 morts
     lors du premier accident de la rame 8847 : six portraits en noir et blanc, un ruban noir, des
     bougies et des bouquets au pied du mur. Ce sont les victimes de 2024, jamais le voyageur de ce
-    soir : rien n'y dit ce qui l'attend (il doit comprendre seulement à la fin). Dessiné dans un
-    canvas (aucune image externe), légèrement émissif comme les autres panneaux.
+    soir : rien n'y dit ce qui l'attend (il doit comprendre seulement à la fin). Portraits de synthèse
+    (faces.ts), légèrement émissif comme les autres panneaux.
 */
-const VICTIMS:[name:string, hair:string][] = [
-    ["É. Vasseur", "#2a2a2a"], ["M. Dubois", "#8a8a8a"], ["N. Fontaine", "#1a1a1a"],
-    ["H. Marchand", "#6a6a6a"], ["Y. Perrin", "#3a3a3a"], ["C. Lemaire", "#9a9a9a"],
+const VICTIMS:[name:string, face:FaceId][] = [
+    ["É. Vasseur", "vasseur"], ["M. Dubois", "dubois"], ["N. Fontaine", "fontaine"],
+    ["H. Marchand", "marchand"], ["Y. Perrin", "perrin"], ["C. Lemaire", "lemaire"],
 ];
 function drawVictims(ctx:CanvasRenderingContext2D, w:number, h:number):void {
     ctx.fillStyle = "#101826";
@@ -177,17 +161,11 @@ function drawVictims(ctx:CanvasRenderingContext2D, w:number, h:number):void {
     ctx.fillText("Accident du 8 novembre 2024 - Rame 8847, voiture 6", w / 2, h * 0.18, w * 0.94);
     // Six portraits en noir et blanc, deux rangées de trois
     const cols = 3, cellW = w / cols, cellH = (h - h * 0.22) / 2;
-    VICTIMS.forEach(([name, hair], i) => {
+    VICTIMS.forEach(([name, face], i) => {
         const x = (i % cols) * cellW + cellW / 2, y = h * 0.22 + Math.floor(i / cols) * cellH;
         const pw = cellW * 0.62, ph = cellH * 0.66;
         ctx.fillStyle = "#d4d4d4"; ctx.fillRect(x - pw / 2 - 4, y + 4, pw + 8, ph + 8);     // Cadre blanc de la photo
-        ctx.fillStyle = "#5a5a5a"; ctx.fillRect(x - pw / 2, y + 8, pw, ph);                  // Fond gris
-        ctx.fillStyle = "#8f8f8f";                                                          // Épaules
-        ctx.beginPath(); ctx.ellipse(x, y + 8 + ph, pw * 0.42, ph * 0.3, 0, Math.PI, 0); ctx.fill();
-        ctx.fillStyle = "#b4b4b4";                                                          // Visage
-        ctx.beginPath(); ctx.ellipse(x, y + 8 + ph * 0.42, pw * 0.2, ph * 0.26, 0, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = hair;                                                               // Cheveux
-        ctx.beginPath(); ctx.ellipse(x, y + 8 + ph * 0.3, pw * 0.22, ph * 0.18, 0, Math.PI, 0); ctx.fill();
+        drawFace(ctx, face, x - pw / 2, y + 8, pw, ph);                                      // Portrait en noir et blanc
         ctx.fillStyle = "#e5e7eb";
         ctx.font = `600 ${h * 0.052}px sans-serif`;
         ctx.fillText(name, x, y + ph + h * 0.075, cellW * 0.9);
@@ -209,6 +187,14 @@ victimsFrame.material   = MATERIALS.steelPlain;
 victimsFrame.isPickable = false;
 addToZones(victimsFrame, ["depot"]);
 // Bougies et bouquets au pied du mur (un modèle par zone : celui du dépôt)
+// Le sol est ici un mètre plus bas que le quai : une grande desserte d'atelier, couverte d'un drap, porte le tout
+const altar = new Kit("depotWall.altar", "depot"), ALTAR = 0.9;
+altar.box(VM.cloth, 4.6, 0.035, 1.2, 63.4, ALTAR - 0.018, WALL_Z + 0.68);
+altar.box(VM.cloth, 4.6, 0.34, 0.02, 63.4, ALTAR - 0.2, WALL_Z + 1.28, -0.03);
+for (const x of [61.2, 63.4, 65.6]) for (const z of [0.16, 1.18]) altar.box(VM.beam, 0.09, ALTAR - 0.04, 0.09, x, ALTAR / 2, WALL_Z + z);
+altar.box(VM.planks, 4.5, 0.05, 1.1, 63.4, 0.3, WALL_Z + 0.67);
+altar.solid(4.6, ALTAR, 1.2, 63.4, ALTAR / 2, WALL_Z + 0.68);
+altar.bake();
 const victimsMemorial = createMemorialSet("depotWall.memorial", "depot");
-for (let i = 0; i < 9; i++) victimsMemorial.candle(new Vector3(61.6 + i * 0.42, HY + 0.01, WALL_Z + 0.35 + (i % 2) * 0.22), i % 2 === 0, 1);
-for (const [x, yaw] of [[62.2, 0.2], [64.3, -0.3], [65.2, 0.1]] as const) victimsMemorial.bouquet(new Vector3(x, HY + 0.02, WALL_Z + 0.7), yaw);
+for (let i = 0; i < 9; i++) victimsMemorial.candle(new Vector3(61.6 + i * 0.42, ALTAR, WALL_Z + 0.3 + (i % 2) * 0.22), i % 2 === 0, 1);
+for (const [x, yaw] of [[62.2, 0.2], [64.1, -0.3], [64.9, 0.1]] as const) victimsMemorial.bouquet(new Vector3(x, ALTAR, WALL_Z + 0.85), yaw);

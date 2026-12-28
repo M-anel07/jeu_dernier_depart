@@ -44,7 +44,7 @@ function blood(ctx:Ctx, rand:() => number, x:number, y:number, size:number, drip
 }
 
 // Bords rongés : on découpe un liseré en dents de scie sur les quatre côtés, plus deux accrocs
-function tornEdges(ctx:Ctx, rand:() => number, w:number, h:number):void {
+function tornEdges(ctx:Ctx, rand:() => number, w:number, h:number, notches = true):void {
     ctx.globalCompositeOperation = "destination-out";
     ctx.fillStyle = "#000";
     const depth = h * 0.028, step = h * 0.04;
@@ -61,8 +61,8 @@ function tornEdges(ctx:Ctx, rand:() => number, w:number, h:number):void {
     side(w, (a, i) => [a, h - i]);
     side(h, (a, i) => [i, a]);
     side(h, (a, i) => [w - i, a]);
-    // Accrocs : deux triangles profonds (coordonnées en fraction du document)
-    for (const [x0, y0, x1, y1, x2, y2] of [[0.7, 0, 0.745, 0.13, 0.775, 0], [1, 0.4, 0.935, 0.47, 1, 0.52]]) {
+    // Accrocs : deux triangles profonds (coordonnées en fraction du document). Sans eux (notches = false) quand le texte va jusqu'au bord
+    for (const [x0, y0, x1, y1, x2, y2] of notches ? [[0.7, 0, 0.745, 0.13, 0.775, 0], [1, 0.4, 0.935, 0.47, 1, 0.52]] : []) {
         ctx.beginPath();
         ctx.moveTo(x0 * w, y0 * h);
         ctx.lineTo(x1 * w, y1 * h);
@@ -206,7 +206,7 @@ export function grime(ctx:Ctx, size:number, base:string, seed:number, scratches:
     reçu de consigne) : rien n'y est jamais neuf. Les dégâts restent dans les marges, le texte se lit.
     `seed` rend chaque papier différent ; `stained` ajoute une trace sombre (café, eau, sang séché).
 */
-export function agedPaper(ctx:Ctx, w:number, h:number, seed = 77, stained = true):void {
+export function agedPaper(ctx:Ctx, w:number, h:number, seed = 77, stained = true, notches = true):void {
     const rand = seededRandom(seed);
     ctx.save();
     // 1. Jaunissement général, plus marqué sur les bords (dégradé radial inversé)
@@ -239,7 +239,7 @@ export function agedPaper(ctx:Ctx, w:number, h:number, seed = 77, stained = true
         ctx.beginPath(); ctx.moveTo(x0 * w + 2, y0 * h + 2); ctx.lineTo(x1 * w + 2, y1 * h + 2); ctx.stroke();
     }
     ctx.restore();
-    tornEdges(ctx, rand, w, h); // Bords rongés : le panneau doit être créé avec cutout
+    tornEdges(ctx, rand, w, h, notches); // Bords rongés : le panneau doit être créé avec cutout
 }
 
 /*

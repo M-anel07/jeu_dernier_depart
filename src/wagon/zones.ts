@@ -35,8 +35,10 @@ import type { AbstractMesh, Light } from "@babylonjs/core";
 
 export type ZoneName =
     | "quai"       // Quai de départ (voie 6), à ciel ouvert
-    | "hall"       // Halle voyageurs (sous la voûte et la verrière)
+    | "village"    // Village de Valmont, à l'ouest des voies
+    | "hall"       // Cour de la gare : chalet, auvent, fin du quai
     | "depot"      // Dépôt technique
+    | "atelier"    // Murs, sol et outillage du dépôt : reçoivent en plus ses deux suspensions (service.ts)
     | "tunnel"     // Tunnel de service
     | "arrival"    // Salle des consignes souterraine
     | "annex"      // Salle d'attente, objets trouvés et leurs tunnels (derrière le quai)
@@ -99,6 +101,11 @@ export function addToZones(mesh:AbstractMesh, zones:readonly ZoneName[]):void {
     for (const zone of zones) set.add(zone);
     // Les lumières locales déjà créées tiennent compte du nouveau rangement
     for (const zoneLight of zoneLights) syncLight(zoneLight, mesh);
+}
+
+/** Meshes rangés UNIQUEMENT dans les zones données (intérieurs où la lune n'entre pas, par exemple). */
+export function meshesOnlyIn(...zones:ZoneName[]):AbstractMesh[] {
+    return [...meshZones].filter(([, set]) => [...set].every(zone => zones.includes(zone))).map(([mesh]) => mesh);
 }
 
 /**

@@ -26,7 +26,7 @@ function box(name:string, width:number, height:number, depth:number, x:number, y
     mesh.position.set(x, y, z);
     return mesh;
 }
-// Fusionne des pavés en un seul mesh, éclairé comme la halle
+// Fusionne des pavés en un seul mesh, éclairé comme la cour du chalet
 function merged(name:string, parts:Mesh[], material = MATERIALS.steelPlain):Mesh {
     const mesh = Mesh.MergeMeshes(parts, true)!;
     mesh.name       = name;
@@ -65,7 +65,7 @@ const guard = merged("barricade.guard", [
 ]);
 guard.isVisible = false; // Modèle caché : seules les instances sont dessinées
 // Devant la rame, le bord reste dégagé : c'est la caisse du wagon qui le ferme
-const trainRear  = 62 - WAGON.LENGTH / 2, trainFront = 62 + WAGON.LENGTH / 2;
+const trainRear  = 62 - WAGON.LENGTH / 2, trainFront = 62 + WAGON.LENGTH / 2 + WAGON.CAB;
 let count = 0;
 for (const [from, to] of [[Z, trainRear], [trainFront, STATION.HALL.Z_END - 0.4]]) {
     const modules = Math.floor((to - from) / STEP);

@@ -13,46 +13,43 @@ import { audioContext, audioOutput, onAudioReady, playStationChime } from "./aud
     Trois « voix » partagent un seul canal (jamais deux voix en même temps) :
     - "gare"    : annonce de quai, précédée du jingle, filtrée comme un haut-parleur et réverbérée ;
     - "train"   : annonce à bord, haut-parleur plus sec, sans jingle ;
-    - "pensee"  : voix intérieure du voyageur, proche, voilée, avec une très courte réverbération.
+    - "pensee"  : voix intérieure du voyageur, proche, voilée, avec une très courte réverbération ;
+    - "horreur" : la même voix possédée (fin du jeu), voir playHorror().
 */
 
 export type VoiceId =
-    | "gare_accueil" | "gare_voie_fermee" | "gare_glitch"
-    | "train_depart" | "train_portes" | "train_terminus"
-    | "pensee_quai" | "pensee_voie_fermee" | "pensee_accident_2024" | "pensee_cloche" | "pensee_billet_final"
+    | "annonce_accueil" | "gare_voie_fermee" | "gare_glitch"
+    | "train_portes"
+    | "pensee_quai" | "pensee_voie_fermee" | "pensee_accident_2024" | "pensee_cloche"
     // Voix générées par scripts/generer_voix.mjs (une par pensée de narrative.ts)
-    | "pensee_mine" | "pensee_guide" | "pensee_quiet" | "pensee_steps" | "pensee_memorial" | "pensee_time"
+    | "pensee_mine" | "pensee_chalet" | "pensee_quiet" | "pensee_steps" | "pensee_memorial" | "pensee_horloge"
     | "pensee_announce" | "pensee_luggage" | "pensee_memo" | "pensee_rule" | "pensee_train" | "pensee_locked"
     | "pensee_sealed" | "pensee_seat" | "pensee_ticket" | "pensee_sit" | "pensee_depot" | "pensee_report"
     | "pensee_postit" | "pensee_tunnel" | "pensee_terminus"
     | "pensee_switchhint" | "pensee_switch" | "pensee_photos"
-    | "pensee_receipt" | "pensee_switchlocked" | "pensee_lockersealed" | "pensee_shadow" | "pensee_knock" | "pensee_glimpse"
-    // Voix du passé : une femme (freins de la voiture 6) et un enfant (vitesse du train avant 23:47)
-    | "voix_femme_freins" | "voix_enfant_vitesse"
-    | "pensee_needreceipt" | "pensee_key" | "pensee_letter" | "pensee_drawing"
+    | "pensee_receipt" | "pensee_switchlocked" | "pensee_consigne_fermee" | "pensee_knock" | "pensee_noir" | "pensee_conducteur"
+    // Voix du passé : une femme (freins de la voiture 6) et un enfant (le train va trop vite)
+    | "voix_femme_freins" | "voix_enfant_vite"
+    | "pensee_manque" | "pensee_key" | "pensee_lettre" | "pensee_drawing"
     | "souvenir_accident" | "souvenir_alerte" | "souvenir_place" | "souvenir_equipe"
-    | "fin_tout" | "fin_realise" | "fin_adieu"
-    | "annonce_depart" | "annonce_depot" | "annonce_terminus" | "annonce_assis";
-export type VoiceKind = "gare" | "train" | "pensee";
+    | "fin_jamais" | "fin_partir" | "fin_descendu"
+    | "annonce_embarquement" | "annonce_depot" | "annonce_arrivee" | "annonce_assis";
+export type VoiceKind = "gare" | "train" | "pensee" | "horreur";
 
 const FILES:Record<string, string> = {
-    gare_accueil        : "./audio/gare_accueil.mp3",
+    annonce_accueil     : "./audio/annonce_accueil.mp3",
     gare_voie_fermee    : "./audio/gare_voie_fermee.mp3",
     gare_glitch         : "./audio/gare_glitch.mp3",
-    train_depart        : "./audio/train_depart.mp3",
     train_portes        : "./audio/train_portes.mp3",
-    train_terminus      : "./audio/train_terminus.mp3",
     pensee_quai         : "./audio/pensee_quai.mp3",
     pensee_voie_fermee  : "./audio/pensee_voie_fermee.mp3",
     pensee_accident_2024: "./audio/pensee_accident_2024.mp3",
     pensee_cloche       : "./audio/pensee_cloche.mp3",
-    pensee_billet_final : "./audio/pensee_billet_final.mp3",
     pensee_mine        : "./audio/pensee_mine.mp3",
-    pensee_guide       : "./audio/pensee_guide.mp3",
+    pensee_chalet      : "./audio/pensee_chalet.mp3",
     pensee_quiet       : "./audio/pensee_quiet.mp3",
     pensee_steps       : "./audio/pensee_steps.mp3",
     pensee_memorial    : "./audio/pensee_memorial.mp3",
-    pensee_time        : "./audio/pensee_time.mp3",
     pensee_announce    : "./audio/pensee_announce.mp3",
     pensee_luggage     : "./audio/pensee_luggage.mp3",
     pensee_memo        : "./audio/pensee_memo.mp3",
@@ -73,17 +70,13 @@ const FILES:Record<string, string> = {
     pensee_photos      : "./audio/pensee_photos.mp3",
     pensee_receipt     : "./audio/pensee_receipt.mp3",
     pensee_switchlocked: "./audio/pensee_switchlocked.mp3",
-    pensee_lockersealed: "./audio/pensee_lockersealed.mp3",
-    pensee_shadow      : "./audio/pensee_shadow.mp3",
     pensee_knock       : "./audio/pensee_knock.mp3",
-    pensee_glimpse     : "./audio/pensee_glimpse.mp3",
     voix_femme_freins  : "./audio/voix_femme_freins.mp3",
-    voix_enfant_vitesse: "./audio/voix_enfant_vitesse.mp3",
     ...Object.fromEntries([
-        "pensee_needreceipt", "pensee_key", "pensee_letter", "pensee_drawing",
+        "pensee_horloge", "pensee_manque", "pensee_consigne_fermee", "pensee_noir", "pensee_conducteur", "voix_enfant_vite", "pensee_key", "pensee_lettre", "pensee_drawing",
         "souvenir_accident", "souvenir_alerte", "souvenir_place", "souvenir_equipe",
-        "fin_tout", "fin_realise", "fin_adieu",
-        "annonce_depart", "annonce_depot", "annonce_terminus", "annonce_assis",
+        "fin_jamais", "fin_partir", "fin_descendu",
+        "annonce_embarquement", "annonce_depot", "annonce_arrivee", "annonce_assis",
     ].map(id => [id, `./audio/${id}.mp3`])),
     jingle              : "./sons/jingle_sncf.mp3",
     ambiance            : "./sons/ambiance_gare_nuit.mp3",
@@ -109,9 +102,9 @@ export function hasSample(id:string):boolean {
 }
 
 /* CHAÎNES D'EFFETS (créées une fois le contexte disponible) */
-let speakerIn:GainNode, trainIn:GainNode, thoughtIn:GainNode;
+let speakerIn:GainNode, trainIn:GainNode, thoughtIn:GainNode, horrorIn:GainNode, horrorReverse:ConvolverNode;
 
-// Réponse impulsionnelle synthétique : bruit qui s'éteint (grande halle de quai, ~1,8 s)
+// Réponse impulsionnelle synthétique : bruit qui s'éteint (quai sous auvent, ~1,8 s)
 function impulse(context:AudioContext, seconds:number, decay:number):AudioBuffer {
     const length = Math.floor(context.sampleRate * seconds);
     const buffer = context.createBuffer(2, length, context.sampleRate);
@@ -142,11 +135,78 @@ function chain(context:AudioContext, low:number, high:number, wet:number, reverb
     return input;
 }
 
+/* VOIX D'HORREUR : une seule prise de voix, jouée plusieurs fois en même temps.
+     - une couche très ralentie, donc très grave : la « gorge » ;
+     - une couche à peine ralentie, qui garde le texte compréhensible ;
+     - une couche accélérée et chuchotée, presque inaudible : quelqu'un répète derrière ;
+   le tout saturé (courbe tanh), modulé par un oscillateur lent (la voix tremble), puis renvoyé dans une
+   réverbération À L'ENVERS : l'écho enfle AVANT le mot. */
+function buildHorror(context:AudioContext):void {
+    horrorIn = context.createGain();
+    const shaper = context.createWaveShaper(), curve = new Float32Array(1024);
+    for (let i = 0; i < 1024; i++) curve[i] = Math.tanh((i / 511.5 - 1) * 4.2);
+    shaper.curve = curve;
+    const low = context.createBiquadFilter(), body = context.createBiquadFilter(), tremble = context.createGain(), lfo = context.createOscillator(), depth = context.createGain();
+    low.type = "lowpass"; low.frequency.value = 3600;
+    body.type = "lowshelf"; body.frequency.value = 170; body.gain.value = 9; // Du corps dans le grave
+    lfo.frequency.value = 7.3; depth.gain.value = 0.22; lfo.connect(depth).connect(tremble.gain); lfo.start();
+    horrorReverse = context.createConvolver();
+    const tail = impulse(context, 2.6, 2.4);
+    for (let channel = 0; channel < 2; channel++) tail.getChannelData(channel).reverse();
+    horrorReverse.buffer = tail;
+    const echo = context.createGain(), dry = context.createGain();
+    echo.gain.value = 0.5; dry.gain.value = 0.62;
+    horrorIn.connect(shaper).connect(body).connect(low).connect(tremble);
+    tremble.connect(dry).connect(audioOutput());
+    tremble.connect(horrorReverse).connect(echo).connect(audioOutput());
+}
+/**
+ * Dit une réplique avec la voix d'horreur. `stutter` : la voix bute (le même début rejoué plusieurs fois)
+ * avant d'aller au bout, en ralentissant comme une bande qui s'arrête. Renvoie la durée (s), 0 sans fichier.
+ */
+export function playHorror(id:VoiceId, stutter = 0, volume = 1):number {
+    const context = audioContext(), buffer = buffers.get(id);
+    if( !context || !buffer ) return 0;
+    const start = Math.max(context.currentTime, voiceEnd) + 0.02;
+    let at = start;
+    const layer = (when:number, rate:number, gain:number, detune:number, length?:number, stop = false):void => {
+        const source = context.createBufferSource(), level = context.createGain();
+        source.buffer = buffer;
+        source.playbackRate.setValueAtTime(rate, when);
+        source.detune.value = detune;
+        const real = (length ?? buffer.duration) / rate;
+        if( stop ) source.playbackRate.exponentialRampToValueAtTime(rate * 0.42, when + real * 1.5); // La bande meurt
+        level.gain.setValueAtTime(gain * volume, when);
+        if( length ) { level.gain.setValueAtTime(gain * volume, when + real - 0.02); level.gain.linearRampToValueAtTime(0, when + real); }
+        source.connect(level).connect(horrorIn);
+        source.start(when, 0, length);
+    };
+    const chunk = Math.min(0.42, buffer.duration * 0.3);
+    for (let i = 0; i < stutter; i++) { // « par... par... par... » : de plus en plus bas
+        const rate = 0.92 - i * 0.07;
+        layer(at, rate, 0.8, 0, chunk); layer(at, rate * 0.55, 0.7, -30, chunk * 0.55);
+        at += chunk / rate + 0.06 + (i % 2) * 0.09;
+    }
+    layer(at, 0.82, 0.85, 0, undefined, stutter > 0);
+    layer(at + 0.03, 0.56, 0.8, -40, undefined, stutter > 0);
+    layer(at + 0.09, 1.34, 0.16, 25);
+    const length = at - start + buffer.duration / 0.6;
+    voiceEnd = start + length;
+    return length;
+}
+
 /* BOUCLES : ambiance de gare de nuit et pas */
 let footstepSource:AudioBufferSourceNode | null = null;
 let footstepGain:GainNode | null = null;
 let footstepKind = "";
 
+let ambienceGain:GainNode | null = null;
+const AMBIENCE = 0.32; // Sous les voix : c'est un fond
+/** Fond sonore de la nuit : 1 = normal, 0 = silence (fin du jeu). */
+export function setAmbienceLevel(level:number):void {
+    const context = audioContext();
+    if( context && ambienceGain ) ambienceGain.gain.setTargetAtTime(AMBIENCE * level, context.currentTime, 0.04);
+}
 function startAmbience(context:AudioContext):void {
     const buffer = buffers.get("ambiance");
     if( !buffer ) return;
@@ -154,7 +214,8 @@ function startAmbience(context:AudioContext):void {
     source.buffer = buffer;
     source.loop   = true;
     const gain = context.createGain();
-    gain.gain.value = 0.32; // Sous les voix : c'est un fond
+    gain.gain.value = AMBIENCE;
+    ambienceGain = gain;
     source.connect(gain).connect(audioOutput());
     source.start();
 }
@@ -172,17 +233,27 @@ async function load(context:AudioContext, id:string):Promise<void> {
 
 onAudioReady(() => {
     const context = audioContext()!;
-    const hall = impulse(context, 1.8, 3);   // Halle de gare : longue et diffuse
+    const hall = impulse(context, 1.8, 3);   // Vallée : longue et diffuse
     const head = impulse(context, 0.45, 4);  // Tête du voyageur : très courte
     speakerIn = chain(context, 380, 3400, 0.32, hall);          // Haut-parleur de quai : voix étroite + écho
     trainIn   = chain(context, 320, 4200, 0.12, head);          // Haut-parleur de voiture : plus sec
     thoughtIn = chain(context, 90, 5200, 0.2, head, 0.95);      // Voix intérieure : proche et voilée
+    buildHorror(context);
     // Le jeu démarre sans attendre : l'ambiance se lance dès que son fichier est décodé
     for (const id of Object.keys(FILES)) {
         void load(context, id).then(() => { if( id === "ambiance" ) startAmbience(context); });
     }
 });
 
+const aloud:AudioBufferSourceNode[] = [];              // Jingles et annonces déjà lancés
+/** Coupe tout ce qui parle, au milieu d'un mot : le courant vient de lâcher (blackout.ts). */
+export function cutVoices():void {
+    const context = audioContext();
+    if( !context ) return;
+    stopThought();
+    for (const source of aloud.splice(0)) source.stop(context.currentTime + 0.03); // Sans effet si elle est déjà finie
+    voiceEnd = context.currentTime + 0.1;
+}
 let thoughtSource:AudioBufferSourceNode | null = null; // Pensée en cours (pour pouvoir la couper)
 
 // Coupe la pensée en cours : une action plus récente prend la parole
@@ -205,6 +276,7 @@ function playBuffer(id:string, into:AudioNode, at:number, volume:number):number 
     source.connect(gain).connect(into);
     source.start(at);
     if( into === thoughtIn ) thoughtSource = source;
+    if( into !== thoughtIn ) aloud.push(source);
     return buffer.duration;
 }
 
@@ -230,6 +302,7 @@ export function playJingle():number {
 export function playVoice(id:VoiceId, kind:VoiceKind):number {
     const context = audioContext();
     if( !context || !hasSample(id) ) return 0;
+    if( kind === "horreur" ) return playHorror(id);
     let total = 0;
     if( kind === "gare" ) total += playJingle();
     const at = Math.max(context.currentTime, voiceEnd);

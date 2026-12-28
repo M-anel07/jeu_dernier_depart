@@ -29,11 +29,11 @@ export function seededRandom(seed:number):() => number {
 }
 
 // Type du contexte 2D d'un canvas (Babylon expose une interface réduite, on utilise l'API DOM complète)
-type Ctx = CanvasRenderingContext2D;
+export type Ctx = CanvasRenderingContext2D;
 
 /* FABRIQUE DE TEXTURES */
 // Crée une texture carrée, appelle la fonction de dessin, puis l'envoie à la carte graphique
-function makeTexture(name:string, size:number, seed:number, draw:(ctx:Ctx, size:number, rand:() => number) => void):DynamicTexture {
+export function makeTexture(name:string, size:number, seed:number, draw:(ctx:Ctx, size:number, rand:() => number) => void):DynamicTexture {
     const texture = new DynamicTexture(name, { width:size, height:size }, scene, true); // true = mipmaps (évite le scintillement au loin)
     const ctx     = texture.getContext() as unknown as Ctx;
     draw(ctx, size, seededRandom(seed));
@@ -46,7 +46,7 @@ function makeTexture(name:string, size:number, seed:number, draw:(ctx:Ctx, size:
 }
 
 // Saupoudre des milliers de petits points plus clairs/foncés : grain du béton ou du gravier
-function speckle(ctx:Ctx, size:number, rand:() => number, count:number, maxRadius:number, light:string, dark:string, alpha:number):void {
+export function speckle(ctx:Ctx, size:number, rand:() => number, count:number, maxRadius:number, light:string, dark:string, alpha:number):void {
     for (let i = 0; i < count; i++) {
         ctx.globalAlpha = rand() * alpha;
         ctx.fillStyle   = rand() < 0.5 ? light : dark;
@@ -57,21 +57,26 @@ function speckle(ctx:Ctx, size:number, rand:() => number, count:number, maxRadiu
 }
 
 // Taches d'humidité : grands disques flous très transparents (effet urbex, gare abandonnée)
-function stains(ctx:Ctx, size:number, rand:() => number, count:number, color:string):void {
+export function stains(ctx:Ctx, size:number, rand:() => number, count:number, color:string):void {
     for (let i = 0; i < count; i++) {
         const x = rand() * size, y = rand() * size, r = size * (0.05 + rand() * 0.2);
-        const g = ctx.createRadialGradient(x, y, 0, x, y, r);
-        g.addColorStop(0, color);
-        g.addColorStop(1, "rgba(0,0,0,0)");
         ctx.globalAlpha = 0.25 + rand() * 0.35;
-        ctx.fillStyle = g;
-        ctx.fillRect(x - r, y - r, r * 2, r * 2);
+        // Une tache qui déborde d'un bord réapparaît sur le bord opposé : la texture se répète sans raccord visible
+        for (const dx of [-size, 0, size]) for (const dy of [-size, 0, size]) {
+            const cx = x + dx, cy = y + dy;
+            if( cx + r < 0 || cx - r > size || cy + r < 0 || cy - r > size ) continue;
+            const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, r);
+            g.addColorStop(0, color);
+            g.addColorStop(1, "rgba(0,0,0,0)");
+            ctx.fillStyle = g;
+            ctx.fillRect(cx - r, cy - r, r * 2, r * 2);
+        }
     }
     ctx.globalAlpha = 1;
 }
 
 // Fissures : lignes brisées sombres (le temps a passé, plus personne n'entretient)
-function cracks(ctx:Ctx, size:number, rand:() => number, count:number):void {
+export function cracks(ctx:Ctx, size:number, rand:() => number, count:number):void {
     ctx.strokeStyle = "rgba(8,10,14,0.55)";
     ctx.lineWidth   = 1.5;
     for (let i = 0; i < count; i++) {
@@ -153,6 +158,17 @@ function ballastTexture(name:string, seed:number):DynamicTexture {
             ctx.fill();
         }
         speckle(ctx, size, rand, 3000, 1.5, "#6b6f78", "#000000", 0.5);
+        // La voie n'est plus désherbée : mousse en nappes, puis brins d'herbe couchés
+        stains(ctx, size, rand, 9, "rgba(44,62,30,1)");
+        for (let i = 0; i < 2600; i++) {
+            const x = rand() * size, y = rand() * size, g = 50 + rand() * 60;
+            ctx.strokeStyle = `rgba(${g * 0.72}, ${g}, ${g * 0.42}, 0.7)`;
+            ctx.lineWidth   = 1 + rand();
+            ctx.beginPath();
+            ctx.moveTo(x, y);
+            ctx.lineTo(x + (rand() - 0.5) * 16, y + (rand() - 0.5) * 16);
+            ctx.stroke();
+        }
     });
 }
 // Bande podotactile du bord de quai : plots en relief réguliers
@@ -238,15 +254,8 @@ export const MATERIALS = {
     // et devenait la surface la plus lumineuse de l'image ; à 58 % elle reste blanche à l'œil.
     edgeWhite   : createMaterial("mat.edgeWhite",    { color:PALETTE.BLANC.scale(0.58), specular:0.08 }),
     steel       : createMaterial("mat.steel",        { texture:steelTexture("tex.steel", 9), specular:0.35, roughness:64 }),
-    steelPlain  : createMaterial("mat.steelPlain",   { color:PALETTE.ACIER, specular:0.4, roughness:64 }),
-    // Toiture de la halle (voûte) : tôle vue du dessous, double face
-    roof        : createMaterial("mat.roof",         { texture:steelTexture("tex.roof", 13), color:new Color3(0.55, 0.6, 0.7), twoSided:true }),
+    steelPlain  : createMaterial("mat.steelPlain",   { color:new Color3(0.23, 0.25, 0.29), specular:0.4, roughness:64 }),
     signNavy    : createMaterial("mat.signNavy",     { color:PALETTE.BLEU_NUIT, specular:0.2 }),
-    // Fenêtres de la halle : verre dépoli à peine éclairé par la ville (émissif faible)
-    window      : createMaterial("mat.window",       { color:Color3.Black(), specular:0 }),
-    // Verrière : vitrage bleuté éclairé par la lune, NON atténué par le brouillard pour être vu de très loin
-    glass       : createMaterial("mat.glass",        { color:new Color3(0.1, 0.14, 0.2), emissive:new Color3(0.16, 0.23, 0.36), alpha:0.55, twoSided:true, fog:false }),
-    glassFrame  : createMaterial("mat.glassFrame",   { color:new Color3(0.02, 0.025, 0.035), emissive:new Color3(0.012, 0.016, 0.024), fog:false }),
     // Éléments lumineux (pas éclairés : ils produisent leur propre lumière)
     neonTube    : createMaterial("mat.neonTube",     { color:Color3.Black(), emissive:PALETTE.NEON.scale(LIGHTS.NEON.EMISSIVE_BOOST) }),
     exitGreen   : createMaterial("mat.exitGreen",    { color:Color3.Black(), emissive:new Color3(0.1, 0.9, 0.45) }),
@@ -255,26 +264,3 @@ export const MATERIALS = {
 // Les matériaux lumineux ne doivent pas être assombris par l'éclairage de la scène
 for (const m of [MATERIALS.neonTube, MATERIALS.exitGreen, MATERIALS.amberLamp]) m.disableLighting = true;
 
-/* HAUTES FENÊTRES DE LA HALLE : huisserie claire, ciel de nuit et lumières de la ville derrière.
-   (Un simple aplat sombre se lisait comme un grand rectangle noir posé sur le mur.) */
-const windowTexture = makeTexture("tex.window", 512, 46, (ctx, size, rand) => {
-    const sky = ctx.createLinearGradient(0, 0, 0, size);
-    sky.addColorStop(0,    "#16294a");
-    sky.addColorStop(0.65, "#2b456e");
-    sky.addColorStop(1,    "#4a4256");
-    ctx.fillStyle = sky;
-    ctx.fillRect(0, 0, size, size);
-    // Toits de la ville en bas du vitrage, avec quelques fenêtres allumées
-    for (let x = 0; x < size; x += 62) {
-        const h = 60 + rand() * 150;
-        ctx.fillStyle = "#0c1526";
-        ctx.fillRect(x, size - h, 60, h);
-        ctx.fillStyle = "#e9a52c";
-        for (let k = 0; k < 5; k++) if( rand() < 0.5 ) ctx.fillRect(x + 8 + rand() * 40, size - h + 10 + rand() * (h - 25), 8, 7);
-    }
-    // Huisserie métallique : cadre, deux montants et quatre traverses
-    ctx.fillStyle = "#8390a6";
-    for (const x of [0, size / 3, size * 2 / 3, size - 18]) ctx.fillRect(x, 0, 18, size);
-    for (let y = 0; y <= size - 12; y += (size - 12) / 5) ctx.fillRect(0, y, size, 12);
-});
-MATERIALS.window.emissiveTexture = windowTexture;

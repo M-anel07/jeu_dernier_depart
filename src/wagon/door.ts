@@ -12,7 +12,7 @@ import { addToZones } from "./zones.ts";
 
     BLOCAGE PHYSIQUE À PIED : tant que la grille est fermée, on ne peut en aucun cas franchir ce
     passage. Les barreaux, les deux piliers de béton et le linteau ont des collisions, deux massifs de
-    béton comblent le vide entre les piliers et les bords de l'ouverture du pignon, et un mur invisible
+    béton comblent le vide entre les piliers et les bords de l'ouverture de la clôture, et un mur invisible
     (plus haut qu'un saut) ferme toute la largeur de l'ouverture. La levée de la grille (levier,
     openDoor) retire les collisions de la grille et du mur invisible : le train passe, rien d'autre ne change.
 */
@@ -37,7 +37,7 @@ door.material   = MATERIALS.steelPlain;
 door.position.y = DOOR_HEIGHT / 2;
 door.parent     = doorRoot;
 door.checkCollisions = true; // Barreaux pleins : on ne passe pas à pied tant qu'elle est fermée
-addToZones(door, ["hall"]); // La grille est au fond de la halle : éclairée comme elle
+addToZones(door, ["hall"]); // La grille est au bout de la cour : éclairée comme elle
 
 // Panneau d'avertissement fixé sur la grille (il monte avec elle)
 const warning = createSign('door.sign', {
@@ -64,7 +64,7 @@ lintel.material   = MATERIALS.concreteDark;
 lintel.checkCollisions = true;
 addToZones(lintel, ["hall"]);
 
-/* MASSIFS DE BÉTON entre les piliers et les bords de l'ouverture du pignon nord : sans eux, un
+/* MASSIFS DE BÉTON entre les piliers et les bords de l'ouverture de la clôture nord : sans eux, un
    jour de 0,7 m resterait de chaque côté de la grille. Ils sont pleins (collisions) et visibles. */
 const halfOpening = STATION.HALL.TRACK_OPENING_W / 2;   // Demi-largeur de l'ouverture du pignon
 const innerEdge   = (DOOR_WIDTH + PILLAR_WIDTH) / 2 + side / 2; // Face extérieure des piliers

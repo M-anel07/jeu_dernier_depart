@@ -12,8 +12,8 @@ import { flashbackActive, flashbackWaiting } from "./flashback.ts";
 /*
     Fil narratif à la première personne. Le voyageur arrive sur le quai pour prendre son train :
     il ne sait rien. Il retrace peu à peu l'accident du 8847 (8 novembre 2024, signalements,
-    remise en service, freins), toujours comme l'affaire d'autres que lui. Il ne comprend qu'au
-    billet final qu'il y a laissé la vie : aucune pensée ne doit le dire avant.
+    remise en service, freins), toujours comme l'affaire d'autres que lui. Il ne comprend qu'à
+    la toute fin (finale.ts) qu'il y a laissé la vie : aucune pensée ne doit le dire avant.
 
     Ses pensées sont dites ou écrites, jamais les deux :
     - toutes ont une voix intérieure (public/audio/pensee_*.mp3, voir VOICES) : on n'affiche alors AUCUN
@@ -30,14 +30,14 @@ const THOUGHTS = {
     // Il pense simplement prendre son train
     arrive    : "Voie 6... J'ai failli le rater !",
     mine      : "Train 8847, voiture 6, place 42. Départ 23:47. (I : mon sac)",
-    guide     : "La voiture 6 est annoncée sous la verrière, au bout de la halle.",
+    chalet    : "La voiture 6 est annoncée devant le chalet, au bout du quai.",
     // Puis la gare devient étrange
     quiet     : "C'est bien calme pour un vendredi soir.",
     barrier   : "La voie est barrée devant la rame. On ne la rejoint que par le quai.",
     steps     : "Toutes ces empreintes vont vers la sortie. Personne ne va vers le train.",
     press     : "Un accident de la rame 8847, en novembre 2024 ? C'est mon numéro de train.",
     memorial  : "Des bougies, des fleurs fanées. Et une ligne fermée... Alors qu'est-ce que je viens prendre ?",
-    time      : "Presque 23:47. L'horloge n'arrive pas à avancer.",
+    time      : "Cette horloge donne la bonne heure. Dans une gare fermée... Qui la remonte ?",
     announce  : "Un retard annoncé, et cet avis de 2024 jamais retiré.",
     luggage   : "Camille Laurent. Ce nom me serre la gorge.",
     memo      : "Ce soir. Ils ont remis en service une rame qu'ils n'avaient pas le droit de faire rouler.",
@@ -55,39 +55,39 @@ const THOUGHTS = {
     postit    : "Quelqu'un savait.",
     tunnel    : "Les freins de la voiture 6. C'est sûrement ici qu'ils ont lâché.",
     terminus  : "Le terminus. La consigne 42 est fermée... La clé doit être aux archives.",
-    last      : "Voyageur inconnu. C'est moi. Je suis mort dans ce train.",
     // Salle des machines : l'aiguillage et le mur de l'équipe
     switchHint: "Le train ne repartira pas avant que l'aiguillage soit réglé. Le levier est sur le quai.",
     switch    : "L'aiguillage est réglé. La voie du tunnel est libre.",
     photos    : "Leurs visages, sur ce mur. L'un d'eux a prévenu, encore et encore.",
     // Consigne n°42, aiguillage verrouillé et lien avec la place 42
     receipt   : "Un reçu de consigne. La 42 ! Le même numéro que ma place.",
-    needReceipt: "Il me manque le reçu de la consigne. Les objets trouvés sont derrière le quai.",
+    needReceipt: "Il doit me manquer quelque chose pour partir. Il y a un bureau des objets trouvés, derrière le quai.",
     key       : "La clé de la consigne 42 ! On l'avait rangée avec le dossier.",
-    letter    : "Une mère. Elle attendait son fils à Saint-Aubin. Voiture 6.",
+    letter    : "Une mère. Elle attendait son fils au terminus. Voiture 6.",
     drawing   : "Un dessin d'enfant... Un train. Et il a écrit : trop vite.",
     switchLocked: "L'aiguillage est verrouillé. Je dois d'abord comprendre ce qui s'est passé à l'atelier.",
-    lockerSealed: "La consigne 42 reste fermée. Il me manque encore un indice.",
-    // Voix du passé : une femme (le défaut des freins), un enfant (la vitesse du train avant 23:47)
+    lockerSealed: "Fermée. Il doit me manquer quelque chose pour l'ouvrir.",
+    // Voix du passé : une femme (le défaut des freins), un enfant (le train va trop vite)
     echoFreins: "Les freins de la voiture 6 sont défectueux. Rame 8847. Je l'ai signalé. Trois fois.",
-    echoVitesse: "Maman, le train va trop vite. Voiture 6. Il est presque 23:47.",
-    // L'ombre et les bruits de la nuit
-    shadow    : "Même billet que le mien. Même place. Qui est-ce ?",
+    echoVitesse: "Maman... Maman, le train va trop vite !",
+    // Les bruits de la nuit
     knock     : "Un coup sec derrière moi. Personne.",
-    glimpse   : "Quelqu'un se tenait là, au bout du quai. Il n'y a plus personne.",
+    dark      : "Il y avait quelqu'un, dans l'allée. Je l'ai vu. Je l'ai vu !",
+    driver    : "Il y a un conducteur, là, derrière la vitre. Il ne se retourne pas.",
     // Voix des souvenirs en 3D (flashback.ts)
     memAccident: "Huit novembre. Les freins n'ont pas répondu. On les a entendus crier.",
     memAlerte : "J'ai appelé trois fois ! Trois fois ! Ils m'ont dit : après le week-end.",
     memSeat   : "Voiture 6, place 42. Je m'assois. Il part à l'heure, pour une fois.",
     memEquipe : "Un seul a levé la main. Les autres ont regardé ailleurs.",
     // La fin (finale.ts)
-    finTout   : "Le quai... le rapport... la femme... l'enfant... Tout revient en même temps !",
-    finRealise: "C'est moi. Au fond de la voiture 6. Mon visage... mes jambes... Je ne suis jamais descendu.",
-    finAdieu  : "Des bougies. Des fleurs. Une photo sans visage... C'est pour moi.",
+    finJamais : "Arrivée... jamais.",
+    finPartir : "Le train... va... par... par... par... partir.",
+    finDescendu: "Je ne suis jamais descendu.",
     // Annonces de gare (announcements.ts) : lues par une autre voix
-    annDepart : "Mesdames, messieurs, bienvenue à bord du train 8847 à destination de Saint-Aubin-les-Forges, par le viaduc de Morvan.",
+    annAccueil: "Votre attention, s'il vous plaît. Le train 8847, à destination de Combe-Noire, est attendu voie 6. Éloignez-vous de la bordure du quai.",
+    annDepart : "Mesdames, messieurs, bienvenue à bord du train 8847, par le viaduc de Morvan.",
     annDepot  : "Mesdames, messieurs, arrêt exceptionnel au dépôt technique. Un incident touche la voiture 6. Veuillez patienter.",
-    annTerminus: "Saint-Aubin-les-Forges, terminus. Les voyageurs de la voiture 6 sont attendus à la consigne.",
+    annTerminus: "Terminus du train 8847. Les voyageurs de la voiture 6 sont attendus à la consigne.",
     annSit    : "Merci de vous asseoir et de rester assis pour que le train puisse partir.",
 };
 export type Thought = keyof typeof THOUGHTS;
@@ -98,13 +98,13 @@ export type Thought = keyof typeof THOUGHTS;
 const VOICES:Record<Thought, VoiceId> = {
     arrive   : "pensee_quai",
     mine     : "pensee_mine",
-    guide    : "pensee_guide",
+    chalet   : "pensee_chalet",
     quiet    : "pensee_quiet",
     barrier  : "pensee_voie_fermee",
     steps    : "pensee_steps",
     press    : "pensee_accident_2024",
     memorial : "pensee_memorial",
-    time     : "pensee_time",
+    time     : "pensee_horloge",
     announce : "pensee_announce",
     luggage  : "pensee_luggage",
     memo     : "pensee_memo",
@@ -126,28 +126,28 @@ const VOICES:Record<Thought, VoiceId> = {
     photos   : "pensee_photos",
     receipt  : "pensee_receipt",
     switchLocked: "pensee_switchlocked",
-    lockerSealed: "pensee_lockersealed",
+    lockerSealed: "pensee_consigne_fermee",
     echoFreins: "voix_femme_freins",   // Voix de femme (FISH_VOICE_ID_FEMME, voir scripts/generer_voix.mjs)
-    echoVitesse: "voix_enfant_vitesse", // Voix d'enfant (FISH_VOICE_ID_ENFANT)
-    shadow   : "pensee_shadow",
+    echoVitesse: "voix_enfant_vite", // Voix d'enfant (FISH_VOICE_ID_ENFANT)
     knock    : "pensee_knock",
-    glimpse  : "pensee_glimpse",
-    last     : "pensee_billet_final",
-    needReceipt: "pensee_needreceipt",
+    dark     : "pensee_noir",
+    driver   : "pensee_conducteur",
+    needReceipt: "pensee_manque",
     key      : "pensee_key",
-    letter   : "pensee_letter",
+    letter   : "pensee_lettre",
     drawing  : "pensee_drawing",
     memAccident: "souvenir_accident",
     memAlerte : "souvenir_alerte",
     memSeat   : "souvenir_place",
     memEquipe : "souvenir_equipe",
-    finTout   : "fin_tout",
-    finRealise: "fin_realise",
-    finAdieu  : "fin_adieu",
-    annDepart : "annonce_depart",
+    finJamais : "fin_jamais",
+    finPartir : "fin_partir",
+    finDescendu: "fin_descendu",
+    annDepart : "annonce_embarquement",
     annDepot  : "annonce_depot",
-    annTerminus: "annonce_terminus",
+    annTerminus: "annonce_arrivee",
     annSit    : "annonce_assis",
+    annAccueil: "annonce_accueil",
 };
 // Fichier et texte d'une réplique (souvenirs, fin et annonces)
 export function voiceOf(id:Thought):VoiceId { return VOICES[id]; }
@@ -163,7 +163,7 @@ const VOICE_GAP = 1.2;  // Silence minimal entre deux pensées (s)
 const STALE     = 7;    // Au-delà, une pensée d'ambiance n'a plus de sens : elle est abandonnée
 let silence = VOICE_GAP;
 // Pensées d'AMBIANCE (liées au lieu) ; toutes les autres répondent à une ACTION et passent devant
-const AMBIENT = new Set<Thought>(["arrive", "mine", "guide", "quiet", "steps", "memorial", "time", "announce", "barrier", "train"]);
+const AMBIENT = new Set<Thought>(["arrive", "mine", "chalet", "quiet", "steps", "memorial", "time", "announce", "barrier", "train"]);
 
 /*
     Ajoute une pensée (une seule fois). Une pensée d'action est dite TOUT DE SUITE : elle chasse les
@@ -184,7 +184,7 @@ export function pendingThoughts():boolean {
     return queue.length > 0 || remaining > 0;
 }
 
-/* PENSÉES LIÉES AU LIEU : le long du parcours à pied, du sud (z = −37) vers la halle */
+/* PENSÉES LIÉES AU LIEU : le long du parcours à pied, du sud (z = −37) vers le chalet */
 const WALK:[Thought, (x:number, z:number) => boolean][] = [
     ["quiet",    (_, z) => z > -33],
     ["time",     (_, z) => z > -27 && z < -18],
@@ -205,17 +205,19 @@ hooksRenderLoop.set("narrative", (dt:number) => {
         started = true;
         think("arrive");
         think("mine");
-        think("guide");
+        think("chalet");
     }
 
     // Pensées déclenchées par le lieu
     const p = playerRoot.getAbsolutePosition();
     if( playerOnBoard ) {
         if( train.state === "idle" ) think("seat");
+        if( playerRoot.position.z > 3.9 && Math.cos(playerRoot.rotation.y) > 0.5 ) think("driver"); // Devant la vitre de la cabine
         if( train.state === "moving" && train.distance > TUNNEL_START_DISTANCE + 8 ) think("tunnel");
     } else {
         if( train.state === "idle" ) {
-            for (const [id, here] of WALK) if( here(p.x, p.z) ) think(id);
+            // Ces pensées parlent du quai et de la cour : elles se taisent dans le village (x < 0)
+            if( p.x > 0 ) for (const [id, here] of WALK) if( here(p.x, p.z) ) think(id);
         }
         if( train.state === "halted" ) think("depot");
         if( train.state === "arrived" ) think("terminus");

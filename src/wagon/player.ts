@@ -7,6 +7,7 @@ import { hooksKeyboard, hooksKeyPress, type Keys } from "./controls/keyboard.ts"
 import { isWalkable, wagonRoot } from "./wagon.ts";
 import { STATION, WAGON } from "./config.ts";
 import { setPrompt } from "./hud.ts";
+import { settings } from "./settings.ts";
 import { setFootsteps } from "./samples.ts";
 
 /*
@@ -200,7 +201,8 @@ function movePlayer(keys:Keys, dt:number):void {
 
     // 8. Bruit des pas (fichiers pas_quai / pas_rails de samples.ts) : seulement au sol, à pied.
     //    Sur la voie (plus bas que le quai) c'est le ballast ; sinon, les dalles du quai.
-    const surface = groundedFor > 0 ? (playerRoot.position.y < QUAY_Y - 0.3 ? "rails" : "quai") : null;
+    // Dans le village (x < -9), on marche sur des pavés : le même son que le quai.
+    const surface = groundedFor > 0 ? (playerRoot.position.y < QUAY_Y - 0.3 && playerRoot.position.x > -9 ? "rails" : "quai") : null;
     setFootsteps(surface, horizontalSpeed / MOVE_SPEED);
 }
 
@@ -208,14 +210,14 @@ function movePlayer(keys:Keys, dt:number):void {
 function pivotCamera(event:PointerEvent):void {
     // Document en main (hands.ts), sac ouvert ou souvenir : la vue est BLOQUÉE, on lit sans que le
     // regard dérive (le document est collé à la caméra et rien ne doit le recouvrir)
-    if( playerLock.frozen || playerLock.bag ) return;
+    if( playerLock.frozen || playerLock.bag || !isPlaying() ) return;
     // Certains navigateurs envoient parfois un saut énorme en mode pointer lock : on le borne
     const dx = Scalar.Clamp(event.movementX, -200, 200);
     const dy = Scalar.Clamp(event.movementY, -200, 200);
     // Gauche / Droite : rotation du corps entier autour de Y
-    playerRoot.rotation.y += dx * MOUSE_SENSITIVITY;
+    playerRoot.rotation.y += dx * MOUSE_SENSITIVITY * settings.sensitivity;
     // Haut / Bas : rotation du pivot autour de X, bornée pour ne pas se « casser la nuque »
-    cameraPivot.rotation.x = Scalar.Clamp(cameraPivot.rotation.x + dy * MOUSE_SENSITIVITY, PITCH_MIN, PITCH_MAX);
+    cameraPivot.rotation.x = Scalar.Clamp(cameraPivot.rotation.x + dy * MOUSE_SENSITIVITY * settings.sensitivity, PITCH_MIN, PITCH_MAX);
 }
 
 /* SAUT (Espace), ou rétablissement sur le quai depuis la voie */
@@ -246,9 +248,9 @@ function stopMotion():void {
 export function sitDown(seat:Vector3):void {
     if( !playerOnBoard ) return;
     playerSeated = true;
-    // Un peu vers le couloir, dos au dossier, le regard tourné vers sa vitre
-    playerRoot.position.set(Math.sign(seat.x) * 0.95, WAGON.FLOOR_Y, seat.z + 0.1);
-    playerRoot.rotation.y = Math.sign(seat.x) * 0.6;
+    // Côté fenêtre (la place 42), dos au dossier, le regard un peu tourné vers la vitre
+    playerRoot.position.set(Math.sign(seat.x) * 1.4, WAGON.FLOOR_Y, seat.z + 0.1);
+    playerRoot.rotation.y = Math.sign(seat.x) * 0.35;
     cameraPivot.rotation.x = 0.02;
     stopMotion();
 }
